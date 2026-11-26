@@ -1,0 +1,2 @@
+E 10001 SYNC___MASTER_MANAGE_DB_SELECT_FAILED "manage db select failed, check db or query status"
+E 10002 SYNC___MASTER_MANAGE_DB_SELECT_DATA_FETCH_FAILED "manage db select succ but fetch data failed, check db or query status"

@@ -10,18 +10,17 @@ import (
 )
 
 type errorGen struct {
-	once        sync.Once
+	once               sync.Once
 	projectRootALLPath string
-	projectRootDir string
+	projectRootDir     string
 }
 
-func (m *errorGen) getPackagePath() (funcName, fileAndLine, packagePath string) {
-	pc, file, line, ok := runtime.Caller(2)
+func (m *errorGen) getPackagePath(stack int) (funcName, fileAndLine, packagePath string) {
+	pc, file, line, ok := runtime.Caller(stack)
 	if !ok {
 		panic("broken runtime caller, system panic")
 	}
 
-	
 	if os.PathSeparator != '/' {
 		file = strings.ReplaceAll(file, string(os.PathSeparator), "/")
 	}
@@ -33,12 +32,17 @@ func (m *errorGen) getPackagePath() (funcName, fileAndLine, packagePath string) 
 		packagePath = "/"
 	}
 	fileAndLine = fmt.Sprintf("%s:%d", ptr[len(ptr)-1], line)
-	funcName = strings.Replace(runtime.FuncForPC(pc).Name(), m.projectRootDir+"/"+packagePath +".", "", 1)
+	funcName = strings.Replace(runtime.FuncForPC(pc).Name(), m.projectRootDir+"/"+packagePath+".", "", 1)
 	return
 }
 
 func (m *errorGen) NewError(err error, format string, args ...any) error {
-	fn, fileLine, packageName := m.getPackagePath()
+	fn, fileLine, packageName := m.getPackagePath(2)
+	return newfnPcError(err, fn, fileLine, packageName, format, args...)
+}
+
+func (m *errorGen) NewErrorNoInterfaceSkip(skip int, err error, format string, args ...any) *FnPcError {
+	fn, fileLine, packageName := m.getPackagePath(skip + 1)
 	return newfnPcError(err, fn, fileLine, packageName, format, args...)
 }
 

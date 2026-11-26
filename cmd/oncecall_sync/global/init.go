@@ -28,9 +28,9 @@ import (
 )
 
 var (
-	cfgFile   = flag.String("cfgPath", "../cfg/oncecall.query.toml", "config file")
-	cpu       = flag.Int("cpu", runtime.NumCPU()/2, "cpu core")
-	syncIdent = flag.String("syncIdent", "", "sync conn ident")
+	cfgFile    = flag.String("cfgPath", "../cfg/oncecall.query.toml", "config file")
+	cpu        = flag.Int("cpu", runtime.NumCPU()/2, "cpu core")
+	syncIdent  = flag.String("syncIdent", "", "sync conn ident")
 	syncSystem = flag.String("syncSystem", "", "syncSystem")
 )
 
@@ -84,9 +84,9 @@ func init() {
 
 		logBaseName := ""
 		if *syncIdent == "" {
-			logBaseName = filepath.Base(procExec) + "." + strconv.Itoa(os.Getpid())
+			logBaseName = filepath.Base(procExec) + "." + *syncSystem + "." + strconv.Itoa(os.Getpid())
 		} else {
-			logBaseName = filepath.Base(procExec) + "." + *syncIdent + "." + strconv.Itoa(os.Getpid())
+			logBaseName = filepath.Base(procExec) + "." + *syncSystem + "." + *syncIdent + "." + strconv.Itoa(os.Getpid())
 		}
 
 		dir := config.Config.Log.File.Dir
@@ -160,21 +160,21 @@ func init() {
 	log2.Log.Manage.Info("init success pool")
 
 	_closer = append(_closer, manage.ManageP)
-	timeCtx, cancalFn := context.WithTimeout(context.Background(), time.Second * 10)
-	
+	timeCtx, cancalFn := context.WithTimeout(context.Background(), time.Second*10)
+
 	defer cancalFn()
 	if managePErr = manage.ManageP.RunExecute(timeCtx, &types.ExecArgs{
-		Query: config.Config.ManageDB.Ping,
-		Args: nil,
+		Query:         config.Config.ManageDB.Ping,
+		Args:          nil,
 		IsTransaction: false,
 	}); managePErr != nil {
 		log2.Log.Manage.Error("%s", errgen.ErrG.NewError(managePErr, "ping failed (%s)", config.Config.ManageDB.Ping).Error())
 		GlobalClose()
-		panic("Init :"+managePErr.Error())
+		panic("Init :" + managePErr.Error())
 	}
-	
+
 	config.SyncIdent = *syncIdent
 	config.SyncSystem = *syncSystem
-	
+
 	log2.Log.Proc.Info("init all success")
 }

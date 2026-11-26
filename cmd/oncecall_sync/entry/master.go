@@ -1,7 +1,7 @@
 package entry
 
 import (
-	"context"
+	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/entry/master"
 	"oncecall/cmd/oncecall_sync/global/log"
 	"oncecall/errgen"
@@ -29,7 +29,7 @@ func masterDownStart(m master.ProcManager, down []string) error {
 		pid, err := m.Start(l)
 
 		if err != nil {
-			return errgen.ErrG.NewError(err, "start %s failed", l)
+			return err
 		}
 
 		log.Log.Manage.Info("start (ident:%s, pid:%d) success", l, pid)
@@ -47,7 +47,7 @@ func masterDownAliveProc(m master.ProcManager, killList []string) error {
 	return nil
 }
 
-func MasterEntry(ctx context.Context) {
+func MasterEntry(ctx *appctx.CustomContext) {
 	procManager := master.NewProcManager()
 	dbFetcher := master.NewDbFetcher()
 
@@ -59,10 +59,9 @@ entry:
 		default:
 		}
 
-		list, listErr := dbFetcher.DBListIdent(ctx)
-		if listErr != nil {
-			frame := errgen.ErrG.NewError(listErr, "master entry load failed")
-			log.Log.Manage.Error(frame.Error())
+		list := dbFetcher.DBListIdent(ctx)
+		if listErr := ctx.Err(); listErr != nil {
+			log.Log.Manage.Error("%s", listErr.Error())
 			continue
 		}
 

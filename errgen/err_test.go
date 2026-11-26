@@ -1,6 +1,7 @@
 package errgen
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"testing"
@@ -19,7 +20,23 @@ func TestErr(t *testing.T) {
 	fmt.Println(tErr.Error())
 	fmt.Println("")
 
-	fourErr := ErrG.NewError(firstErr, "%s", "testing4")
+	fourErr := ErrG.NewErrorNoInterfaceSkip(1, firstErr, "%s", "testing4")
 	fmt.Println(fourErr.Error())
 	fmt.Println("")
+
+	var temp *FnPcError
+	if !errors.As(fourErr, &temp) {
+		panic("")
+	}
+
+	fmt.Println(temp.Pos())
+	{
+		pos, msg, err := temp.FirstCall()
+		fmt.Printf("%s %s %s\n", pos, msg, err)
+	}
+
+	{
+		pos, msg, err := temp.LastCall()
+		fmt.Printf("%s %s %s\n", pos, msg, err)
+	}
 }

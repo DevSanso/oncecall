@@ -1,15 +1,15 @@
 package master
 
 import (
-	"context"
+	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/global/manage"
 	"oncecall/connpool/types"
-	"oncecall/errgen"
+	"oncecall/msg"
 )
 
 type DbFetcher interface {
-	DBListIdent(ctx context.Context) ([]string, error)
+	DBListIdent(ctx *appctx.CustomContext) []string
 }
 
 type implDbFetcher struct{}
@@ -18,7 +18,7 @@ func NewDbFetcher() DbFetcher {
 	return &implDbFetcher{}
 }
 
-func (i implDbFetcher) DBListIdent(ctx context.Context) ([]string, error) {
+func (i implDbFetcher) DBListIdent(ctx *appctx.CustomContext) []string {
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
 		Query:         config.Config.Cmd.Db.Query.Manage.DbSyncList,
 		Args:          []any{config.SyncSystem},
@@ -26,26 +26,47 @@ func (i implDbFetcher) DBListIdent(ctx context.Context) ([]string, error) {
 	})
 
 	if err != nil {
-		return nil, errgen.ErrG.NewError(err, "db list ident failed : %s", config.Config.Cmd.Db.Query.Manage.DbSyncList)
+		ctx.InsertMsg(err, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code:   msg.SYNC___MASTER_MANAGE_DB_SELECT_FAILED,
+		}, appctx.CustomContextLogFormat{
+			Fmt:  "system:%s, query : %s",
+			Args: []any{config.SyncSystem, config.Config.Cmd.Db.Query.Manage.DbSyncList},
+		})
+		return nil
 	}
 
 	if len(data) == 0 {
-		return []string{}, nil
+		return []string{}
 	}
 	ret := make([]string, 0, len(data))
 
 	for idx := range data {
 		if len(data[idx]) != 1 {
-			return nil, errgen.ErrG.NewError(nil, "db ident row length not matching %d", len(data[idx]))
+			ctx.InsertMsg(err, appctx.CustomContextMsg{
+				Target: msg.SYNC_TAGET,
+				Code:   msg.SYNC___MASTER_MANAGE_DB_SELECT_DATA_FETCH_FAILED,
+			}, appctx.CustomContextLogFormat{
+				Fmt:  "system:%s, total : %d, idx : %d",
+				Args: []any{config.SyncSystem, len(data), idx},
+			})
+			return nil
 		}
 
 		conv, convOk := data[idx][0].(string)
 		if !convOk {
-			return nil, errgen.ErrG.NewError(nil, "db ident row content not matching %v", data[idx][0])
+			ctx.InsertMsg(err, appctx.CustomContextMsg{
+				Target: msg.SYNC_TAGET,
+				Code:   msg.SYNC___MASTER_MANAGE_DB_SELECT_DATA_FETCH_FAILED,
+			}, appctx.CustomContextLogFormat{
+				Fmt:  "system:%s, data:%v",
+				Args: []any{config.SyncSystem, data[idx][0]},
+			})
+			return nil
 		}
 
 		ret = append(ret, conv)
 	}
 
-	return ret, nil
+	return ret
 }

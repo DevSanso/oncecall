@@ -19,18 +19,21 @@ func main() {
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 
 	procCtx, cancel := context.WithCancel(context.Background())
+	var useEntry entry.EntryFn
+	var entryInterval = 0
 
 	if config.SyncIdent == "" {
-		go func() {
-			entry.MasterEntry(procCtx)
-			cancel()
-		}()
+		useEntry = entry.MasterEntry
+		entryInterval = 1
 	} else {
-		go func() {
-			entry.SyncdEntry(procCtx)
-			cancel()
-		}()
+		useEntry = entry.SyncdEntry
+		entryInterval = 60
 	}
+
+	go func() {
+		entry.Entry(procCtx, useEntry, entryInterval)
+		cancel()
+	}()
 
 loop:
 	for {

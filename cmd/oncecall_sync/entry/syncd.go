@@ -3,6 +3,7 @@ package entry
 import (
 	"context"
 	"maps"
+	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/cfg"
 	"oncecall/cmd/oncecall_sync/entry/syncd"
 	"oncecall/cmd/oncecall_sync/global/config"
@@ -119,7 +120,7 @@ func syncdBackground(self types.ConnPool, shared state.SharedStateManageCtl, pri
 	}*/
 }
 
-func SyncdEntry(ctx context.Context) {
+func SyncdEntry(ctx *appctx.CustomContext) {
 	syncdCtx, syncdCancel := context.WithCancel(ctx)
 
 	defer syncdCancel()

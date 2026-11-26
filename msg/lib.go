@@ -2,7 +2,6 @@ package msg
 
 import (
 	"fmt"
-	"sync"
 )
 
 type MessageCode int
@@ -22,12 +21,6 @@ type WrapMsg struct {
 	realErr     error
 }
 
-type msgPackageNameMap struct {
-	once        sync.Once
-	m           map[string]string
-	projectRoot string
-}
-
 var (
 	C MessageLevel = "Critical"
 	W MessageLevel = "Warn"
@@ -45,7 +38,7 @@ func (md *MessageDesc) SPrint() string {
 	return fmt.Sprintf("[code:%d, level:%s] %s", md.Code, md.Level, md.Text)
 }
 
-var messageMap map[MessageTarget]map[MessageCode]MessageDesc
+var messageMap map[MessageTarget]map[MessageCode]MessageDesc = make(map[MessageTarget]map[MessageCode]MessageDesc)
 
 func GetMessage(target MessageTarget, code MessageCode) MessageDesc {
 	return messageMap[target][code]
