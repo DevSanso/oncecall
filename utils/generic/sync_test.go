@@ -45,7 +45,7 @@ func TestChkDeepCopySyncPool(t *testing.T) {
 
 type TestCloser struct {
 	data  string
-	data2 int
+	__data2 int
 }
 
 func (d *TestCloser) Close() error {
@@ -54,8 +54,7 @@ func (d *TestCloser) Close() error {
 func TestSyncUsePool(t *testing.T) {
 
 	origin := TestCloser{
-		data2: 1,
-		data:  fmt.Sprintf("%s", "hello world"),
+		fmt.Sprintf("%s", "hello world"),1,
 	}
 	p := NewGenericSyncUsePool[*TestCloser, string](func() (*TestCloser, error) {
 		return &TestCloser{data: "hello world"}, nil

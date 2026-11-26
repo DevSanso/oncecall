@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 	"oncecall/connpool/types"
-	"oncecall/errset"
+	"oncecall/errgen"
 
 	gocql "github.com/apache/cassandra-gocql-driver/v2"
 )
@@ -16,7 +16,7 @@ func NewCassandraConn(session *gocql.Session) (types.Conn, error) {
 	return &cassandraConn{session: session}, nil
 }
 
-func (c *cassandraConn) RunExecute(ctx context.Context, arg *types.Args) error {
+func (c *cassandraConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	sess := c.session
 	var execFn interface {
 		ExecContext(ctx context.Context) error
@@ -39,7 +39,7 @@ func (c *cassandraConn) RunExecute(ctx context.Context, arg *types.Args) error {
 	}
 
 	if execErr := execFn.ExecContext(ctx); execErr != nil {
-		return errset.ErrG.NewError(execErr, "exec failed")
+		return errgen.ErrG.NewError(execErr, "exec failed")
 	}
 	return nil
 }
@@ -59,19 +59,19 @@ func (c *cassandraConn) makeRowBuffer(cols []gocql.ColumnInfo) (data []any, err 
 		case gocql.TypeInt, gocql.TypeSmallInt:
 			data[i] = int(0)
 		default:
-			return nil, errset.ErrG.NewError(nil, "not support type:%v", col.TypeInfo.Type())
+			return nil, errgen.ErrG.NewError(nil, "not support type:%v", col.TypeInfo.Type())
 		}
 
 	}
 	return
 }
 
-func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	sess := c.session
 
 	var dummy []any = nil
 	if len(arg.Args) > 0 {
-		dummy = arg.Args[0]
+		dummy = arg.Args
 	} else {
 		dummy = []any{}
 	}
@@ -98,13 +98,13 @@ func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][
 		case gocql.TypeInt, gocql.TypeSmallInt:
 			ty[idx] = types.ConnPoolColTypeInt
 		default:
-			return nil, nil, nil, errset.ErrG.NewError(nil, "not support type:%v", cols[idx].TypeInfo.Type())
+			return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type:%v", cols[idx].TypeInfo.Type())
 		}
 	}
 
 	value, valueErr := c.makeRowBuffer(cols)
 	if valueErr != nil {
-		return nil, nil, nil, errset.ErrG.NewError(valueErr, "query cols get buffer failed : ")
+		return nil, nil, nil, errgen.ErrG.NewError(valueErr, "query cols get buffer failed : ")
 	}
 
 	for idx := range value {
@@ -117,7 +117,7 @@ func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][
 
 		value, valueErr = c.makeRowBuffer(cols)
 		if valueErr != nil {
-			return nil, nil, nil, errset.ErrG.NewError(valueErr, "query cols get buffer failed ")
+			return nil, nil, nil, errgen.ErrG.NewError(valueErr, "query cols get buffer failed ")
 		}
 
 		for idx := range value {

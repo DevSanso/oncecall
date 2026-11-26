@@ -5,8 +5,7 @@ import (
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/global/manage"
 	"oncecall/connpool/types"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
 )
 
 type DbFetcher interface {
@@ -20,14 +19,14 @@ func NewDbFetcher() DbFetcher {
 }
 
 func (i implDbFetcher) DBListIdent(ctx context.Context) ([]string, error) {
-	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.Args{
+	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
 		Query:         config.Config.Cmd.Db.Query.Manage.DbSyncList,
-		Args:          nil,
+		Args:          []any{config.SyncSystem},
 		IsTransaction: false,
 	})
 
 	if err != nil {
-		return nil, errset.ErrG.NewError(err, "db list ident failed : %s", config.Config.Cmd.Db.Query.Manage.DbSyncList)
+		return nil, errgen.ErrG.NewError(err, "db list ident failed : %s", config.Config.Cmd.Db.Query.Manage.DbSyncList)
 	}
 
 	if len(data) == 0 {
@@ -37,12 +36,12 @@ func (i implDbFetcher) DBListIdent(ctx context.Context) ([]string, error) {
 
 	for idx := range data {
 		if len(data[idx]) != 1 {
-			return nil, errset.ErrG.NewError(prefix.SentinelCatchError, "db ident row length not matching %d", len(data[idx]))
+			return nil, errgen.ErrG.NewError(nil, "db ident row length not matching %d", len(data[idx]))
 		}
 
 		conv, convOk := data[idx][0].(string)
 		if !convOk {
-			return nil, errset.ErrG.NewError(prefix.ParseError, "db ident row content not matching %v", data[idx][0])
+			return nil, errgen.ErrG.NewError(nil, "db ident row content not matching %v", data[idx][0])
 		}
 
 		ret = append(ret, conv)

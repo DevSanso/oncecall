@@ -45,7 +45,7 @@ func TestRedisExecute(t *testing.T) {
 	data := "1"
 	name := "1"
 
-	eerr := conn.RunExecute(context.Background(), &types.Args{
+	eerr := conn.RunExecute(context.Background(), &types.ExecArgs{
 		Query: "set ax",
 		Args: [][]any{
 			{1},
@@ -57,7 +57,7 @@ func TestRedisExecute(t *testing.T) {
 		t.Fatalf("%s", eerr.Error())
 	}
 
-	rdata, rname,_, rerr := conn.RunQuery(context.Background(), &types.Args{
+	rdata, rname,_, rerr := conn.RunQuery(context.Background(), &types.QueryArgs{
 		Query:         "get ax",
 		Args:          nil,
 		IsTransaction: false,

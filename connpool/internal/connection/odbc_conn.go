@@ -3,11 +3,11 @@ package connection
 import (
 	"context"
 	"oncecall/connpool/types"
+	"oncecall/errgen"
 	"strings"
 	"sync"
 
 	"oncecall/connpool/internal/ffi"
-	"oncecall/errset"
 )
 
 type odbcConn struct {
@@ -20,27 +20,27 @@ func NewOdbcConn(raw *ffi.ODBCFfi) types.Conn {
 	return &odbcConn{raw: raw}
 }
 
-func (c *odbcConn) RunExecute(ctx context.Context, arg *types.Args) error {
+func (c *odbcConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	if arg == nil {
-		return errset.ErrG.NewError(nil, "ODBC execute arguments are nil")
+		return errgen.ErrG.NewError(nil, "ODBC execute arguments are nil")
 	}
 	if strings.TrimSpace(arg.Query) == "" {
-		return errset.ErrG.NewError(nil, "ODBC execute query is empty")
+		return errgen.ErrG.NewError(nil, "ODBC execute query is empty")
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.closed || c.raw == nil {
-		return errset.ErrG.NewError(nil, "ODBC connection is closed")
+		return errgen.ErrG.NewError(nil, "ODBC connection is closed")
 	}
 	if err := ctx.Err(); err != nil {
-		return errset.ErrG.NewError(err, "ODBC execute canceled")
+		return errgen.ErrG.NewError(err, "ODBC execute canceled")
 	}
 
 	if arg.IsTransaction {
 		if err := c.raw.SetAutocommit(false); err != nil {
-			return errset.ErrG.NewError(err, "ODBC begin transaction failed")
+			return errgen.ErrG.NewError(err, "ODBC begin transaction failed")
 		}
 	}
 
@@ -64,67 +64,60 @@ func (c *odbcConn) RunExecute(ctx context.Context, arg *types.Args) error {
 	if arg.IsTransaction {
 		if execErr != nil {
 			if err := c.raw.EndTransaction(false); err != nil {
-				execErr = errset.ErrG.NewError(
+				execErr = errgen.ErrG.NewError(
 					err,
 					"ODBC rollback failed after execution error: %v",
 					execErr,
 				)
 			}
 		} else if err := c.raw.EndTransaction(true); err != nil {
-			execErr = errset.ErrG.NewError(err, "ODBC commit failed")
+			execErr = errgen.ErrG.NewError(err, "ODBC commit failed")
 		}
 
 		if err := c.raw.SetAutocommit(true); err != nil {
-			return errset.ErrG.NewError(err, "ODBC restore autocommit failed")
+			return errgen.ErrG.NewError(err, "ODBC restore autocommit failed")
 		}
 	}
 
 	if execErr != nil {
-		return errset.ErrG.NewError(execErr, "ODBC execute failed")
+		return errgen.ErrG.NewError(execErr, "ODBC execute failed")
 	}
 	return nil
 }
 
 func (c *odbcConn) RunQuery(
 	ctx context.Context,
-	arg *types.Args,
+	arg *types.QueryArgs,
 ) ([][]any, []string, []types.ConnPoolColType, error) {
 	if arg == nil {
-		return nil, nil, nil, errset.ErrG.NewError(nil, "ODBC query arguments are nil")
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "ODBC query arguments are nil")
 	}
 	if strings.TrimSpace(arg.Query) == "" {
-		return nil, nil, nil, errset.ErrG.NewError(nil, "ODBC query is empty")
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "ODBC query is empty")
 	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.closed || c.raw == nil {
-		return nil, nil, nil, errset.ErrG.NewError(nil, "ODBC connection is closed")
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "ODBC connection is closed")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "ODBC query canceled")
+		return nil, nil, nil, errgen.ErrG.NewError(err, "ODBC query canceled")
 	}
 
 	sets := arg.Args
 	if len(sets) == 0 {
-		sets = [][]any{nil}
-	}
-	if len(sets) != 1 {
-		return nil, nil, nil, errset.ErrG.NewError(
-			nil,
-			"ODBC query expects one parameter set, got %d",
-			len(sets),
-		)
+		sets = nil
 	}
 
-	rows, names, ty, err := c.raw.Query(arg.Query, sets[0])
+	rows, names, ty, err := c.raw.Query(arg.Query, sets)
 	if err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "ODBC query failed")
+		return nil, nil, nil, errgen.ErrG.NewError(err, "ODBC query failed")
 	}
 
 	if err := ctx.Err(); err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "ODBC query canceled after execution")
+		return nil, nil, nil, errgen.ErrG.NewError(err, "ODBC query canceled after execution")
 	}
 
 	return rows, names, ty, nil
@@ -147,7 +140,7 @@ func (c *odbcConn) Close() error {
 	c.raw = nil
 
 	if err != nil {
-		return errset.ErrG.NewError(err, "ODBC connection close failed")
+		return errgen.ErrG.NewError(err, "ODBC connection close failed")
 	}
 	return nil
 }

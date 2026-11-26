@@ -5,8 +5,8 @@ import (
 	"io"
 	"oncecall/connpool/internal/utils"
 	"oncecall/connpool/types"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
+
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -56,16 +56,16 @@ func NewLocalShConn(isInteractive bool, execPath, outputSplitChar, outputNewline
 		cmd := exec.Command(execPath, args...)
 		stdin, stdinErr := cmd.StdinPipe()
 		if stdinErr != nil {
-			return nil, errset.ErrG.NewError(stdinErr, "exec stdin failed : %s", execPath)
+			return nil, errgen.ErrG.NewError(stdinErr, "exec stdin failed : %s", execPath)
 		}
 
 		stdout, stdoutErr := cmd.StdoutPipe()
 		if stdoutErr != nil {
-			return nil, errset.ErrG.NewError(stdoutErr, "exec stdout failed : %s", execPath)
+			return nil, errgen.ErrG.NewError(stdoutErr, "exec stdout failed : %s", execPath)
 		}
 
 		if startErr := cmd.Start(); startErr != nil {
-			return nil, errset.ErrG.NewError(startErr, "start failed : %s", execPath)
+			return nil, errgen.ErrG.NewError(startErr, "start failed : %s", execPath)
 		}
 
 		c.interactive.proc = cmd
@@ -82,9 +82,9 @@ func NewLocalShConn(isInteractive bool, execPath, outputSplitChar, outputNewline
 
 }
 
-func (l *localShConn) RunExecute(ctx context.Context, arg *types.Args) error {
+func (l *localShConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	if l.isCloseFlag.Load() {
-		return errset.ErrG.NewError(prefix.ClosedError, "exec closed : %s", l.interactive.proc.Path)
+		return errgen.ErrG.NewError(nil, "exec closed : %s", l.interactive.proc.Path)
 	}
 	l.shMutex.Lock()
 	defer l.shMutex.Unlock()
@@ -94,21 +94,21 @@ func (l *localShConn) RunExecute(ctx context.Context, arg *types.Args) error {
 			l.inputDivisionChar, l.interactive.inputEndChar, arg))
 
 		if writeErr != nil {
-			return errset.ErrG.NewError(writeErr, "process write error, %s", l.interactive.proc.Path)
+			return errgen.ErrG.NewError(writeErr, "process write error, %s", l.interactive.proc.Path)
 		}
 	} else {
 		cmd := exec.Command(l.nonInteractive.execPath, l.nonInteractive.args...)
 		stdoutErr := cmd.Start()
 		if stdoutErr != nil {
-			return errset.ErrG.NewError(stdoutErr, "interactive exec failed : %s", l.nonInteractive.execPath)
+			return errgen.ErrG.NewError(stdoutErr, "interactive exec failed : %s", l.nonInteractive.execPath)
 		}
 	}
 	return nil
 }
 
-func (l *localShConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (l *localShConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	if l.isCloseFlag.Load() {
-		return nil, nil, nil, errset.ErrG.NewError(prefix.ClosedError, "exec closed : %s", l.interactive.proc.Path)
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "exec closed : %s", l.interactive.proc.Path)
 	}
 
 	l.shMutex.Lock()
@@ -116,17 +116,17 @@ func (l *localShConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]a
 
 	if l.isInteractive {
 		_, writeErr := l.interactive.stdin.Write(l.connUtils.MakeParam(l.inputNextLineChar,
-			l.inputDivisionChar, l.interactive.inputEndChar, arg))
+			l.inputDivisionChar, l.interactive.inputEndChar, &types.ExecArgs{Args: [][]any{arg.Args}}))
 		if writeErr != nil {
-			return nil, nil, nil, errset.ErrG.NewError(writeErr, "process write error, %s", l.interactive.proc.Path)
+			return nil, nil, nil, errgen.ErrG.NewError(writeErr, "process write error, %s", l.interactive.proc.Path)
 		}
 		rows, name, err = l.connUtils.ParseResponseFromReader(l.interactive.stdout, l.newlineChar, l.splitChar, l.interactive.outputEndChar)
 		if err != nil {
-			err = errset.ErrG.NewError(err, "parse failed response %s", l.interactive.proc.Path)
+			err = errgen.ErrG.NewError(err, "parse failed response %s", l.interactive.proc.Path)
 		}
 
 		if len(rows) <= 0 {
-			return nil, nil, nil, errset.ErrG.NewError(nil, "not exists")
+			return nil, nil, nil, errgen.ErrG.NewError(nil, "not exists")
 		}
 
 		ty = make([]types.ConnPoolColType, len(rows[0]))
@@ -138,13 +138,13 @@ func (l *localShConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]a
 		cmd := exec.Command(l.nonInteractive.execPath, l.nonInteractive.args...)
 		stdoutData, stdoutErr := cmd.Output()
 		if stdoutErr != nil {
-			return nil, nil, nil, errset.ErrG.NewError(stdoutErr, "non interactive exec failed : %s", l.nonInteractive.execPath)
+			return nil, nil, nil, errgen.ErrG.NewError(stdoutErr, "non interactive exec failed : %s", l.nonInteractive.execPath)
 		}
 
 		rows, name = l.connUtils.ParseResponse(string(stdoutData), l.newlineChar, l.splitChar)
 
 		if len(rows) <= 0 {
-			return nil, nil, nil, errset.ErrG.NewError(nil, "not exists")
+			return nil, nil, nil, errgen.ErrG.NewError(nil, "not exists")
 		}
 
 		ty = make([]types.ConnPoolColType, len(rows[0]))
@@ -158,7 +158,7 @@ func (l *localShConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]a
 
 func (l *localShConn) Close() error {
 	if l.isCloseFlag.Load() {
-		return errset.ErrG.NewError(prefix.ClosedError, "exec closed : %s", l.interactive.proc.Path)
+		return errgen.ErrG.NewError(nil, "exec closed : %s", l.interactive.proc.Path)
 	}
 
 	l.shMutex.Lock()

@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"oncecall/connpool/types"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
 
 	"github.com/IBM/sarama"
 )
@@ -21,13 +20,13 @@ type kafkaConn struct {
 func NewKafkaConn(addr string, topic string) (types.Conn, error) {
 	c, cErr := sarama.NewConsumer([]string{addr}, nil)
 	if cErr != nil {
-		return nil, errset.ErrG.NewError(cErr, "kafka consumer get failed")
+		return nil, errgen.ErrG.NewError(cErr, "kafka consumer get failed")
 	}
 
 	p, pErr := sarama.NewSyncProducer([]string{addr}, nil)
 	if pErr != nil {
 		_ = c.Close()
-		return nil, errset.ErrG.NewError(cErr, "kafka consumer get failed")
+		return nil, errgen.ErrG.NewError(cErr, "kafka consumer get failed")
 	}
 
 	return &kafkaConn{
@@ -38,25 +37,25 @@ func NewKafkaConn(addr string, topic string) (types.Conn, error) {
 	}, nil
 }
 
-func (k *kafkaConn) RunExecute(ctx context.Context, arg *types.Args) error {
+func (k *kafkaConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	err := k.WriteData(k.topic, arg)
 	if err != nil {
-		return errset.ErrG.NewError(err, "write data failed")
+		return errgen.ErrG.NewError(err, "write data failed")
 	}
 	return nil
 }
 
-func (k *kafkaConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (k *kafkaConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	var res struct {
 		Count int `json:"count"`
 	}
 	if err := json.Unmarshal([]byte(arg.Query), &res); err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "unmarshal query failed, %s", arg.Query)
+		return nil, nil, nil, errgen.ErrG.NewError(err, "unmarshal query failed, %s", arg.Query)
 	}
 	var temp int64
 	rows, name, ty, temp, err = k.ReadData(ctx, k.topic, res.Count, k.consumerOffset)
 	if err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "read data failed (topic:%s, offset:%d)", k.topic, k.consumerOffset)
+		return nil, nil, nil, errgen.ErrG.NewError(err, "read data failed (topic:%s, offset:%d)", k.topic, k.consumerOffset)
 	}
 	k.consumerOffset = temp
 	return rows, name, nil, nil
@@ -68,12 +67,12 @@ func (k *kafkaConn) Close() error {
 	return nil
 }
 
-func (k *kafkaConn) WriteData(topicName string, arg *types.Args) error {
+func (k *kafkaConn) WriteData(topicName string, arg *types.ExecArgs) error {
 	messages := make([]*sarama.ProducerMessage, 0, len(arg.Args))
 
 	for idx, data := range arg.Args {
 		if len(data) < 1 {
-			return errset.ErrG.NewError(prefix.SentinelCatchError, "data is empty %d", idx)
+			return errgen.ErrG.NewError(nil, "data is empty %d", idx)
 		}
 
 		if data[0] == nil {
@@ -87,7 +86,7 @@ func (k *kafkaConn) WriteData(topicName string, arg *types.Args) error {
 		case []byte:
 			messageValue = sarama.ByteEncoder(data[0].([]byte))
 		default:
-			return errset.ErrG.NewError(prefix.NotMatchingError, "convert failed data (only support string, []byte)%v", data)
+			return errgen.ErrG.NewError(nil, "convert failed data (only support string, []byte)%v", data)
 		}
 
 		messages = append(messages, &sarama.ProducerMessage{
@@ -99,22 +98,22 @@ func (k *kafkaConn) WriteData(topicName string, arg *types.Args) error {
 	if arg.IsTransaction {
 		if txErr := k.producer.BeginTxn(); txErr != nil {
 			_ = k.producer.AbortTxn()
-			return errset.ErrG.NewError(txErr, "txn is failed")
+			return errgen.ErrG.NewError(txErr, "txn is failed")
 		}
 
 		if sendErr := k.producer.SendMessages(messages); sendErr != nil {
 			_ = k.producer.AbortTxn()
-			return errset.ErrG.NewError(sendErr, "tx send error, topic :%s", topicName)
+			return errgen.ErrG.NewError(sendErr, "tx send error, topic :%s", topicName)
 		}
 
 		if commitTxn := k.producer.CommitTxn(); commitTxn != nil {
 			_ = k.producer.AbortTxn()
-			return errset.ErrG.NewError(commitTxn, "txn is commit failed")
+			return errgen.ErrG.NewError(commitTxn, "txn is commit failed")
 		}
 
 	} else {
 		if sendErr := k.producer.SendMessages(messages); sendErr != nil {
-			return errset.ErrG.NewError(sendErr, "send error, topic :%s", topicName)
+			return errgen.ErrG.NewError(sendErr, "send error, topic :%s", topicName)
 		}
 	}
 
@@ -139,7 +138,7 @@ func (k *kafkaConn) ReadData(ctx context.Context, topicName string, count int, o
 
 	partitions, partErr := c.Partitions(topicName)
 	if partErr != nil {
-		return nil, nil, nil, offset, errset.ErrG.NewError(partErr, "get partition failed")
+		return nil, nil, nil, offset, errgen.ErrG.NewError(partErr, "get partition failed")
 	}
 
 	if offset < -1 {
@@ -151,7 +150,7 @@ func (k *kafkaConn) ReadData(ctx context.Context, topicName string, count int, o
 	for _, part := range partitions {
 		channel, chanErr := c.ConsumePartition(topicName, part, offset)
 		if chanErr != nil {
-			return nil, nil, nil, offset, errset.ErrG.NewError(chanErr, "get consume channel %d", part)
+			return nil, nil, nil, offset, errgen.ErrG.NewError(chanErr, "get consume channel %d", part)
 		}
 
 		defer channel.Close()
@@ -177,7 +176,7 @@ func (k *kafkaConn) ReadData(ctx context.Context, topicName string, count int, o
 		for _, ch := range errChannels {
 			select {
 			case errMsg := <-ch:
-				return nil, nil, nil, offset, errset.ErrG.NewError(errMsg.Err, "consume send error string, topic :%s", errMsg.Topic)
+				return nil, nil, nil, offset, errgen.ErrG.NewError(errMsg.Err, "consume send error string, topic :%s", errMsg.Topic)
 			default:
 			}
 		}
@@ -199,16 +198,16 @@ func (k *kafkaConn) ReadData(ctx context.Context, topicName string, count int, o
 	}
 
 	return data, []string{
-		"timestamp",
-		"topic",
-		"partition",
-		"key",
-		"value",
-	}, []types.ConnPoolColType{
-		types.ConnPoolColTypeBigInt,
-		types.ConnPoolColTypeText,
-		types.ConnPoolColTypeInt,
-		types.ConnPoolColTypeBytes,
-		types.ConnPoolColTypeBytes,
-	}, currentOffset, nil
+			"timestamp",
+			"topic",
+			"partition",
+			"key",
+			"value",
+		}, []types.ConnPoolColType{
+			types.ConnPoolColTypeBigInt,
+			types.ConnPoolColTypeText,
+			types.ConnPoolColTypeInt,
+			types.ConnPoolColTypeBytes,
+			types.ConnPoolColTypeBytes,
+		}, currentOffset, nil
 }

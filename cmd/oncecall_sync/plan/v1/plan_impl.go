@@ -6,8 +6,8 @@ import (
 	"oncecall/cmd/oncecall_sync/state"
 	"oncecall/connpool/types"
 	conntype "oncecall/connpool/types"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
+
 	"oncecall/extension/pool"
 	"oncecall/utils"
 	"oncecall/utils/generic"
@@ -40,7 +40,7 @@ func (p *PlanV1) Close() error {
 
 func (p *PlanV1) Init(s state.SharedStatePlanCtl, conf cfg.ScriptConfig) error {
 	if !p.initVal.initFlag.Load() {
-		return errset.ErrG.NewError(prefix.SentinelCatchError, "already init")
+		return errgen.ErrG.NewError(nil, "already init")
 	}
 	var err error = nil
 
@@ -49,7 +49,7 @@ func (p *PlanV1) Init(s state.SharedStatePlanCtl, conf cfg.ScriptConfig) error {
 			ident := conf.Plans.Read[idx].ReadIdent
 			readP, pErr := s.GetConnPool(ident)
 			if pErr != nil {
-				err = errset.ErrG.NewError(prefix.SentinelCatchError, "not find pool %s", ident)
+				err = errgen.ErrG.NewError(nil, "not find pool %s", ident)
 				return
 			}
 
@@ -62,7 +62,7 @@ func (p *PlanV1) Init(s state.SharedStatePlanCtl, conf cfg.ScriptConfig) error {
 		}
 		syncP, syncErr := s.GetConnPool(config.SyncIdent)
 		if syncErr != nil {
-			err = errset.ErrG.NewError(prefix.SentinelCatchError, "not find pool %s", syncErr)
+			err = errgen.ErrG.NewError(nil, "not find pool %s", syncErr)
 			return
 		}
 
@@ -81,28 +81,28 @@ func (p *PlanV1) initSelf(planState *PlanState) error {
 	}
 
 	for _, initQuery := range p.initVal.useConf.Init.Self {
-		data, _, _, triggerErr := p.initVal.syncPool.RunQuery(ctx, &conntype.Args{
+		data, _, _, triggerErr := p.initVal.syncPool.RunQuery(ctx, &conntype.QueryArgs{
 			Query:         initQuery.TriggerQuery,
 			Args:          nil,
 			IsTransaction: false,
 		})
 
 		if triggerErr != nil {
-			return errset.ErrG.NewError(triggerErr, "self init failed, trigger query failed")
+			return errgen.ErrG.NewError(triggerErr, "self init failed, trigger query failed")
 		}
 
 		if len(data) <= 0 {
 			continue
 		}
 
-		initErr := p.initVal.syncPool.RunExecute(ctx, &conntype.Args{
+		initErr := p.initVal.syncPool.RunExecute(ctx, &conntype.ExecArgs{
 			Query:         initQuery.Query,
 			Args:          nil,
 			IsTransaction: false,
 		})
 
 		if initErr != nil {
-			return errset.ErrG.NewError(initErr, "self init failed, init query failed")
+			return errgen.ErrG.NewError(initErr, "self init failed, init query failed")
 		}
 	}
 	return nil
@@ -117,17 +117,17 @@ func (p *PlanV1) initOther(planState *PlanState) error {
 	for k, val := range p.initVal.useConf.Init.Other {
 		pIdx, ok := p.initVal.readConnPoolIndexMap[k]
 		if !ok {
-			return errset.ErrG.NewError(prefix.SentinelCatchError, "not exists %s", k)
+			return errgen.ErrG.NewError(nil, "not exists %s", k)
 		}
 		initDb := p.initVal.readConnPool[pIdx]
-		data, _, _, triggerErr := initDb.RunQuery(ctx, &conntype.Args{
+		data, _, _, triggerErr := initDb.RunQuery(ctx, &conntype.QueryArgs{
 			Query:         val.TriggerQuery,
 			Args:          nil,
 			IsTransaction: false,
 		})
 
 		if triggerErr != nil {
-			return errset.ErrG.NewError(triggerErr, "init failed, trigger query failed db[%s]", k)
+			return errgen.ErrG.NewError(triggerErr, "init failed, trigger query failed db[%s]", k)
 		}
 
 		if len(data) <= 0 {
@@ -135,14 +135,14 @@ func (p *PlanV1) initOther(planState *PlanState) error {
 		}
 
 		for idx := range val.Query {
-			initErr := initDb.RunExecute(ctx, &conntype.Args{
+			initErr := initDb.RunExecute(ctx, &conntype.ExecArgs{
 				Query:         val.Query[idx],
 				Args:          nil,
 				IsTransaction: false,
 			})
 
 			if initErr != nil {
-				return errset.ErrG.NewError(initErr, "init failed, init query failed db[%s] idx[%d]", k, idx)
+				return errgen.ErrG.NewError(initErr, "init failed, init query failed db[%s] idx[%d]", k, idx)
 			}
 		}
 	}
@@ -176,7 +176,7 @@ func (p *PlanV1) readRun(planState *PlanState) error {
 		readP := p.initVal.readConnPool[readIdx]
 
 		if readPlan.ReadPlan.Bind == nil {
-			data, names, colType, err = readP.RunQuery(planState.ctx, &types.Args{
+			data, names, colType, err = readP.RunQuery(planState.ctx, &types.QueryArgs{
 				Query:         readPlan.ReadPlan.Query,
 				Args:          nil,
 				IsTransaction: readPlan.ReadPlan.Tran,
@@ -191,9 +191,9 @@ func (p *PlanV1) readRun(planState *PlanState) error {
 				return useErr
 			}
 
-			data, names, colType, err = readP.RunQuery(planState.ctx, &types.Args{
+			data, names, colType, err = readP.RunQuery(planState.ctx, &types.QueryArgs{
 				Query:         readPlan.ReadPlan.Query,
-				Args:          useData,
+				Args:          useData[0],
 				IsTransaction: readPlan.ReadPlan.Tran,
 			})
 		}
@@ -224,7 +224,7 @@ func (p *PlanV1) syncRun(planState *PlanState) error {
 		return err
 	}
 
-	return p.initVal.syncPool.RunExecute(planState.ctx, &conntype.Args{
+	return p.initVal.syncPool.RunExecute(planState.ctx, &conntype.ExecArgs{
 		Query:         p.initVal.useConf.Plans.Sync.Query,
 		Args:          data,
 		IsTransaction: p.initVal.useConf.Plans.Sync.Tran,
@@ -240,19 +240,19 @@ func (p *PlanV1) Run(planState *PlanState, isWait bool) error {
 	defer planState.paramMap.Clear()
 
 	if err := p.initSelf(planState); err != nil {
-		return errset.ErrG.NewError(prefix.SentinelCatchError, "")
+		return errgen.ErrG.NewError(nil, "")
 	}
 
 	if err := p.initOther(planState); err != nil {
-		return errset.ErrG.NewError(prefix.SentinelCatchError, "")
+		return errgen.ErrG.NewError(nil, "")
 	}
 
 	if err := p.readRun(planState); err != nil {
-		return errset.ErrG.NewError(prefix.SentinelCatchError, "")
+		return errgen.ErrG.NewError(nil, "")
 	}
 
 	if err := p.syncRun(planState); err != nil {
-		return errset.ErrG.NewError(prefix.SentinelCatchError, "")
+		return errgen.ErrG.NewError(nil, "")
 	}
 
 	return nil

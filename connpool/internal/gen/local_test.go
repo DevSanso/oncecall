@@ -146,8 +146,8 @@ func TestLocalInteractiveHello(t *testing.T) {
 	}
 	defer conn.Close()
 
-	rows, names, _, err := conn.RunQuery(context.Background(), &types.Args{
-		Args: [][]any{{"hello"}},
+	rows, names, _, err := conn.RunQuery(context.Background(), &types.QueryArgs{
+		Args: []any{"hello"},
 	})
 	if err != nil {
 		t.Fatalf("RunQuery failed: %v", err)
@@ -168,8 +168,8 @@ func TestLocalInteractiveHello(t *testing.T) {
 		t.Errorf("rows mismatch: got %v, want %v", rows, expectedRows)
 	}
 
-	rows1, names1,_, err := conn.RunQuery(context.Background(), &types.Args{
-		Args: [][]any{{"hello"}},
+	rows1, names1,_, err := conn.RunQuery(context.Background(), &types.QueryArgs{
+		Args: []any{"hello"},
 	})
 
 	if !reflect.DeepEqual(names1, expectedNames) {

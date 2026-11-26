@@ -3,8 +3,8 @@ package master
 import (
 	"fmt"
 	"maps"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
+
 	"os"
 	"os/exec"
 	"slices"
@@ -108,8 +108,8 @@ func (pm *implProcManager) Kill(syncIdent string) error {
 	pm.mu.RUnlock()
 
 	if !ok {
-		return errset.ErrG.NewError(
-			prefix.NotExistsError,
+		return errgen.ErrG.NewError(
+			nil,
 			"process not found: %s",
 			syncIdent,
 		)
@@ -117,11 +117,11 @@ func (pm *implProcManager) Kill(syncIdent string) error {
 
 	exists, err := pm.existsProcPid(p.PID)
 	if err != nil {
-		return errset.ErrG.NewError(err, "check process failed")
+		return errgen.ErrG.NewError(err, "check process failed")
 	}
 	if !exists {
-		return errset.ErrG.NewError(
-			prefix.NotExistsError,
+		return errgen.ErrG.NewError(
+			nil,
 			"process not found: %s",
 			syncIdent,
 		)
@@ -129,19 +129,19 @@ func (pm *implProcManager) Kill(syncIdent string) error {
 
 	ppid, err := pm.readPPID(p.PID)
 	if err != nil {
-		return errset.ErrG.NewError(err, "read process PPID failed")
+		return errgen.ErrG.NewError(err, "read process PPID failed")
 	}
 
 	if ppid != rootPid {
-		return errset.ErrG.NewError(
-			prefix.NotExistsError,
+		return errgen.ErrG.NewError(
+			nil,
 			"process parent mismatch: %s",
 			syncIdent,
 		)
 	}
 
 	if err := p.Cmd.Process.Kill(); err != nil {
-		return errset.ErrG.NewError(err, "kill process failed")
+		return errgen.ErrG.NewError(err, "kill process failed")
 	}
 
 	pm.mu.Lock()

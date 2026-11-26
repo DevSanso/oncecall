@@ -34,7 +34,7 @@ func setupTestDB(t *testing.T) types.Conn {
 
 	t.Helper()
 
-	err := conn.RunExecute(context.Background(), &types.Args{
+	err := conn.RunExecute(context.Background(), &types.ExecArgs{
 		Query: fmt.Sprintf(
 			"DROP TABLE IF EXISTS %s", testTable,
 		),
@@ -47,7 +47,7 @@ func setupTestDB(t *testing.T) types.Conn {
 		t.Fatalf("DROP TABLE failed: %v", err)
 	}
 
-	err = conn.RunExecute(context.Background(), &types.Args{
+	err = conn.RunExecute(context.Background(), &types.ExecArgs{
 		Query: fmt.Sprintf(
 			`
 			CREATE TABLE %s (
@@ -81,7 +81,7 @@ func TestStdSqlConnInsert(t *testing.T) {
 	conn := setupTestDB(t)
 	ctx := context.Background()
 
-	err := conn.RunExecute(ctx, &types.Args{
+	err := conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			INSERT INTO %s (id, name, score)
 			VALUES ($1, $2, $3)
@@ -100,7 +100,7 @@ func TestStdSqlConnSelect(t *testing.T) {
 	conn := setupTestDB(t)
 	ctx := context.Background()
 
-	err := conn.RunExecute(ctx, &types.Args{
+	err := conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			INSERT INTO %s (id, name, score)
 			VALUES ($1, $2, $3)
@@ -114,7 +114,7 @@ func TestStdSqlConnSelect(t *testing.T) {
 		t.Fatalf("INSERT failed: %v", err)
 	}
 
-	rows, names,_, err := conn.RunQuery(ctx, &types.Args{
+	rows, names,_, err := conn.RunQuery(ctx, &types.QueryArgs{
 		Query: fmt.Sprintf(`
 			SELECT id, name, score
 			FROM %s
@@ -166,7 +166,7 @@ func TestStdSqlConnUpdate(t *testing.T) {
 	conn := setupTestDB(t)
 	ctx := context.Background()
 
-	err := conn.RunExecute(ctx, &types.Args{
+	err := conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			INSERT INTO %s (id, name, score)
 			VALUES ($1, $2, $3)
@@ -179,7 +179,7 @@ func TestStdSqlConnUpdate(t *testing.T) {
 		t.Fatalf("INSERT failed: %v", err)
 	}
 
-	err = conn.RunExecute(ctx, &types.Args{
+	err = conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			UPDATE %s
 			SET name = $1, score = $2
@@ -193,14 +193,14 @@ func TestStdSqlConnUpdate(t *testing.T) {
 		t.Fatalf("UPDATE failed: %v", err)
 	}
 
-	rows, _, _, err := conn.RunQuery(ctx, &types.Args{
+	rows, _, _, err := conn.RunQuery(ctx, &types.QueryArgs{
 		Query: fmt.Sprintf(`
 			SELECT name, score
 			FROM %s
 			WHERE id = $1
 		`, testTable),
-		Args: [][]any{
-			{1},
+		Args: []any{
+			1,
 		},
 	})
 	if err != nil {
@@ -224,7 +224,7 @@ func TestStdSqlConnDelete(t *testing.T) {
 	conn := setupTestDB(t)
 	ctx := context.Background()
 
-	err := conn.RunExecute(ctx, &types.Args{
+	err := conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			INSERT INTO %s (id, name, score)
 			VALUES ($1, $2, $3)
@@ -237,7 +237,7 @@ func TestStdSqlConnDelete(t *testing.T) {
 		t.Fatalf("INSERT failed: %v", err)
 	}
 
-	err = conn.RunExecute(ctx, &types.Args{
+	err = conn.RunExecute(ctx, &types.ExecArgs{
 		Query: fmt.Sprintf(`
 			DELETE FROM %s WHERE id = $1
 		`, testTable),
@@ -249,7 +249,7 @@ func TestStdSqlConnDelete(t *testing.T) {
 		t.Fatalf("DELETE failed: %v", err)
 	}
 
-	rows, _,_, err := conn.RunQuery(ctx, &types.Args{
+	rows, _,_, err := conn.RunQuery(ctx, &types.QueryArgs{
 		Query: fmt.Sprintf(`
 			SELECT id FROM %s
 		`, testTable),

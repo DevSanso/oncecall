@@ -5,9 +5,15 @@ import (
 	"io"
 )
 
-type Args struct {
+type ExecArgs struct {
 	Query         string
 	Args          [][]any
+	IsTransaction bool
+}
+
+type QueryArgs struct {
+	Query         string
+	Args          []any
 	IsTransaction bool
 }
 
@@ -38,14 +44,14 @@ const (
 )
 
 type Conn interface {
-	RunExecute(ctx context.Context, arg *Args) error
-	RunQuery(ctx context.Context, arg *Args) (rows [][]any, name []string, ty []ConnPoolColType,  err error)
+	RunExecute(ctx context.Context, arg *ExecArgs) error
+	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType,  err error)
 	io.Closer
 }
 
 type ConnPool interface {
-	RunExecute(ctx context.Context, arg *Args) error
-	RunQuery(ctx context.Context, arg *Args) (rows [][]any, name []string, ty []ConnPoolColType, err error)
+	RunExecute(ctx context.Context, arg *ExecArgs) error
+	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType, err error)
 	GetConfig() ConnConfig
 }
 

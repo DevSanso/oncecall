@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"oncecall/connpool/types"
 	"oncecall/define"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
 )
 
 type StdSqlUtils struct{}
@@ -33,7 +32,7 @@ func (StdSqlUtils) GetConnUrlAndDriver(c *types.ConnConfig) (driver string, url 
 		driver = "duckdb"
 		url = c.Name
 	default:
-		e = errset.ErrG.NewError(prefix.NotMatchingError, "not supported driver %s", c.DBType)
+		e = errgen.ErrG.NewError(nil, "not supported driver %s", c.DBType)
 	}
 	return
 }

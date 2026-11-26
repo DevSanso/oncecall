@@ -12,6 +12,8 @@ import (
 	"oncecall/cmd/oncecall_sync/global/manage"
 	"oncecall/cmd/oncecall_sync/global/metric"
 	"oncecall/connpool"
+	"oncecall/connpool/types"
+	"oncecall/errgen"
 	"oncecall/extension/log"
 	"oncecall/extension/parser"
 	"oncecall/utils"
@@ -20,6 +22,7 @@ import (
 	"reflect"
 	"runtime"
 	"strconv"
+	"time"
 
 	_ "net/http/pprof"
 )
@@ -28,6 +31,7 @@ var (
 	cfgFile   = flag.String("cfgPath", "../cfg/oncecall.query.toml", "config file")
 	cpu       = flag.Int("cpu", runtime.NumCPU()/2, "cpu core")
 	syncIdent = flag.String("syncIdent", "", "sync conn ident")
+	syncSystem = flag.String("syncSystem", "", "syncSystem")
 )
 
 var (
@@ -44,6 +48,10 @@ func GlobalClose() {
 func init() {
 	flag.Parse()
 	runtime.GOMAXPROCS(*cpu)
+
+	if *syncSystem == "" {
+		panic("Init :syncSystem Is empty")
+	}
 
 	configData, configErr := os.ReadFile(*cfgFile)
 	if configErr != nil {
@@ -125,11 +133,11 @@ func init() {
 		}
 	}
 
-	log2.Log.Manage.Info("init success")
-	log2.Log.Conn.Info("init success")
-	log2.Log.Script.Info("init success")
-	log2.Log.Query.Info("init success")
-	log2.Log.Gen.Info("init success")
+	log2.Log.Manage.Info("init log success")
+	log2.Log.Conn.Info("init log success")
+	log2.Log.Script.Info("init log success")
+	log2.Log.Query.Info("init log success")
+	log2.Log.Gen.Info("init log success")
 
 	_closer = append(_closer, log2.Log.Conn)
 	_closer = append(_closer, log2.Log.Script)
@@ -141,7 +149,7 @@ func init() {
 	manage.ManageP, managePErr = connpool.NewConnPool(
 		context.Background(),
 		"internalManage",
-		config.Config.ManageDB,
+		config.Config.ManageDB.ConnInfo,
 		metric.Metric, log2.Log.Gen, log2.Log.Gen, log2.Log.Conn)
 
 	if managePErr != nil {
@@ -149,5 +157,24 @@ func init() {
 		panic("Init :" + managePErr.Error())
 	}
 
+	log2.Log.Manage.Info("init success pool")
+
 	_closer = append(_closer, manage.ManageP)
+	timeCtx, cancalFn := context.WithTimeout(context.Background(), time.Second * 10)
+	
+	defer cancalFn()
+	if managePErr = manage.ManageP.RunExecute(timeCtx, &types.ExecArgs{
+		Query: config.Config.ManageDB.Ping,
+		Args: nil,
+		IsTransaction: false,
+	}); managePErr != nil {
+		log2.Log.Manage.Error("%s", errgen.ErrG.NewError(managePErr, "ping failed (%s)", config.Config.ManageDB.Ping).Error())
+		GlobalClose()
+		panic("Init :"+managePErr.Error())
+	}
+	
+	config.SyncIdent = *syncIdent
+	config.SyncSystem = *syncSystem
+	
+	log2.Log.Proc.Info("init all success")
 }

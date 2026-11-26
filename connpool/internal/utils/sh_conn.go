@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 	"oncecall/connpool/types"
-	"oncecall/errset"
-	"oncecall/errset/prefix"
+	"oncecall/errgen"
+
 	"slices"
 	"strconv"
 	"strings"
@@ -119,7 +119,7 @@ func (s ShUtils) ParseResponseFromReader(reader io.Reader, newlineChar, splitCha
 				if dataLen == 0 {
 					dataLen = cnt
 				} else if dataLen != cnt {
-					return nil, nil, errset.ErrG.NewError(prefix.SentinelCatchError, "not eq, prev[%d] != current[%d]", dataLen, cnt)
+					return nil, nil, errgen.ErrG.NewError(nil, "not eq, prev[%d] != current[%d]", dataLen, cnt)
 				}
 			}
 		}
@@ -191,7 +191,7 @@ func (s ShUtils) ParseResponse(data, newlineChar, splitChar string) (rows [][]an
 	return
 }
 
-func (ShUtils) MakeParam(inputNextLineChar string, inputDivisionChar string, endString string, arg *types.Args) []byte {
+func (ShUtils) MakeParam(inputNextLineChar string, inputDivisionChar string, endString string, arg *types.ExecArgs) []byte {
 	var buf bytes.Buffer
 
 	for rowIdx := range arg.Args {

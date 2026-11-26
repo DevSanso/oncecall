@@ -67,7 +67,10 @@ type ScriptConfig struct {
 
 type ProcessConfig struct {
 	Version  int        `toml:"version"`
-	ManageDB ConnConfig `toml:"manage"`
+	ManageDB struct {
+		Ping     string `toml:"ping"`
+		ConnInfo ConnConfig `toml:"conn_info"`
+	} `toml:"manage"`
 
 	Perf struct {
 		Standard *struct {
@@ -111,13 +114,16 @@ type ProcessConfig struct {
 var (
 	DefaultProcessConfig = ProcessConfig{
 		Version: 1,
-		ManageDB: ConnConfig{
-			Name:     "postgres",
-			Id:       "postgres",
-			Password: "postgres",
-			Server:   "localhost:5432",
-			DBType:   "postgres",
-			MaxConn:  5,
+		ManageDB: struct{Ping string `toml:"ping"` ; ConnInfo ConnConfig `toml:"conn_info"`}{
+			Ping : "SELECT 1",
+			ConnInfo : ConnConfig{
+				Name:     "postgres",
+				Id:       "postgres",
+				Password: "postgres",
+				Server:   "localhost:5432",
+				DBType:   "postgres",
+				MaxConn:  5,
+			},
 		},
 
 		Perf: struct{ Standard *struct{ Address string } }{

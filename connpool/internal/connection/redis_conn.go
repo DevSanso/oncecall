@@ -4,7 +4,7 @@ import (
 	"context"
 	"oncecall/connpool/internal/utils"
 	"oncecall/connpool/types"
-	"oncecall/errset"
+	"oncecall/errgen"
 	"reflect"
 	"strconv"
 	"strings"
@@ -21,14 +21,14 @@ func NewRedisConn(conn *redis.Conn) types.Conn {
 	return &redisConn{conn: conn}
 }
 
-func (r *redisConn) RunExecute(ctx context.Context, arg *types.Args) error {
+func (r *redisConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	trimQuery := strings.ReplaceAll(arg.Query, "\n", "")
 	trimQuery = strings.ReplaceAll(trimQuery, "\r", "")
 	if arg.Args == nil || len(arg.Args) <= 0 {
 		ret := r.conn.Do(ctx, r.commonUtils.SplitRespectQuotesAny(trimQuery)...)
 
 		if ret.Err() != nil {
-			return errset.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
+			return errgen.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
 		}
 		return nil
 	}
@@ -37,7 +37,7 @@ func (r *redisConn) RunExecute(ctx context.Context, arg *types.Args) error {
 
 	if arg.IsTransaction {
 		if ret := r.conn.Do(ctx, "MULTI"); ret.Err() != nil {
-			return errset.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
+			return errgen.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
 		}
 	}
 
@@ -55,23 +55,23 @@ func (r *redisConn) RunExecute(ctx context.Context, arg *types.Args) error {
 
 	if arg.IsTransaction {
 		if ret := r.conn.Do(ctx, "EXEC"); ret.Err() != nil {
-			return errset.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
+			return errgen.ErrG.NewError(ret.Err(), "query:[%s]", trimQuery)
 		}
 	}
 
 	if loopRetErr != nil {
-		return errset.ErrG.NewError(loopRetErr, "query:[%s]", trimQuery)
+		return errgen.ErrG.NewError(loopRetErr, "query:[%s]", trimQuery)
 	}
 
 	return nil
 }
 
-func (r *redisConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (r *redisConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	trimQuery := strings.ReplaceAll(arg.Query, "\n", "")
 	trimQuery = strings.ReplaceAll(trimQuery, "\r", "")
 
 	if arg.IsTransaction {
-		return nil, nil, nil, errset.ErrG.NewError(nil, "ERROR: RunExecute exec(tran multi) not support")
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "ERROR: RunExecute exec(tran multi) not support")
 	}
 
 	var doRet *redis.Cmd
@@ -79,7 +79,7 @@ func (r *redisConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any
 		doRet = r.conn.Do(ctx, r.commonUtils.SplitRespectQuotesAny(trimQuery)...)
 
 	} else {
-		param := arg.Args[0]
+		param := arg.Args
 		realP := make([]any, 0, len(param)+1)
 		realP = append(realP, r.commonUtils.SplitRespectQuotesAny(trimQuery)...)
 		realP = append(realP, param...)
@@ -87,12 +87,12 @@ func (r *redisConn) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any
 		doRet = r.conn.Do(ctx, realP...)
 	}
 	if (doRet != nil) && doRet.Err() != nil {
-		return nil, nil, nil, errset.ErrG.NewError(doRet.Err(), "query:[%s]", trimQuery)
+		return nil, nil, nil, errgen.ErrG.NewError(doRet.Err(), "query:[%s]", trimQuery)
 	}
 
 	var buf [][]any
 	if buf, ty, err = r.parseOutputAny(doRet.Val()); err != nil {
-		return nil, nil, nil, errset.ErrG.NewError(err, "query:[%s]", trimQuery)
+		return nil, nil, nil, errgen.ErrG.NewError(err, "query:[%s]", trimQuery)
 	}
 
 	name = make([]string, len(buf))
@@ -134,7 +134,7 @@ func (r *redisConn) parseOutputAny(val any) ([][]any, []types.ConnPoolColType, e
 		ty = make([]types.ConnPoolColType, 1)
 		ty[0] = types.ConnPoolColTypeBool
 	default:
-		return nil, nil, errset.ErrG.NewError(nil, "Parse not support %s", reflect.ValueOf(val).Type().Name())
+		return nil, nil, errgen.ErrG.NewError(nil, "Parse not support %s", reflect.ValueOf(val).Type().Name())
 	}
 
 	return ret, ty, nil

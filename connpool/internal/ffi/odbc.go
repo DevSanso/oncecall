@@ -39,7 +39,7 @@ import (
 	"unsafe"
 
 	"oncecall/connpool/types"
-	"oncecall/errset"
+	"oncecall/errgen"
 )
 
 type ODBCFfi struct {
@@ -58,7 +58,7 @@ func (o *ODBCFfi) ok(rc C.SQLRETURN) bool {
 }
 
 func (o *ODBCFfi) newError(err error, format string, args ...any) error {
-	return errset.ErrG.NewError(err, format, args...)
+	return errgen.ErrG.NewError(err, format, args...)
 }
 
 func (o *ODBCFfi) diag(ht C.SQLSMALLINT, h C.SQLHANDLE, op string) error {

@@ -5,7 +5,7 @@ import (
 	"oncecall/connpool/internal/gen"
 	"oncecall/connpool/types"
 	"oncecall/define"
-	"oncecall/errset"
+	"oncecall/errgen"
 	"oncecall/extension/log"
 	"oncecall/extension/metric"
 	"oncecall/extension/pool"
@@ -52,7 +52,7 @@ func NewConnPool(ctx context.Context, ident string, info types.ConnConfig,
 	}
 
 	if gErr != nil {
-		return nil, errset.ErrG.NewError(gErr, "new conn pool failed ident:%s", ident)
+		return nil, errgen.ErrG.NewError(gErr, "new conn pool failed ident:%s", ident)
 	}
 
 	cp := &connPool{
@@ -79,7 +79,7 @@ func NewConnPool(ctx context.Context, ident string, info types.ConnConfig,
 	return cp, nil
 }
 
-func (c *connPool) RunExecute(ctx context.Context, arg *types.Args) error {
+func (c *connPool) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	c.lExtension.Debug("Try RunExecute (ident:%s, query:%s)", c.ident, arg.Query)
 
 	now := time.Now()
@@ -87,7 +87,7 @@ func (c *connPool) RunExecute(ctx context.Context, arg *types.Args) error {
 	_, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
 		err := data.RunExecute(ctx, arg)
 		if err != nil {
-			return retWrapper{}, errset.ErrG.NewError(err, "RunExecute Failed : %s", c.ident)
+			return retWrapper{}, errgen.ErrG.NewError(err, "RunExecute Failed : %s", c.ident)
 		}
 		return retWrapper{}, nil
 	})
@@ -101,13 +101,13 @@ func (c *connPool) RunExecute(ctx context.Context, arg *types.Args) error {
 	return err
 }
 
-func (c *connPool) RunQuery(ctx context.Context, arg *types.Args) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (c *connPool) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	c.lExtension.Debug("Try RunQuery (ident:%s, query:%s)", c.ident, arg.Query)
 	now := time.Now()
 	ret, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
 		rows, name, ty, err := data.RunQuery(ctx, arg)
 		if err != nil {
-			return retWrapper{}, errset.ErrG.NewError(err, "RunExecute Failed : %s", c.ident)
+			return retWrapper{}, errgen.ErrG.NewError(err, "RunExecute Failed : %s", c.ident)
 		}
 		return retWrapper{rows, ty, name}, nil
 	})

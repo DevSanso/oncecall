@@ -1,6 +1,6 @@
 package utils
 
-import "oncecall/errset"
+import "oncecall/errgen"
 
 func ConvertMapDataBind(m map[string]any, bindKey []string) ([]any, error) {
 	if bindKey == nil && len(bindKey) <= 0 {
@@ -10,7 +10,7 @@ func ConvertMapDataBind(m map[string]any, bindKey []string) ([]any, error) {
 	buffer := make([]any, len(bindKey))
 	for idx, k := range bindKey {
 		if val, exists := m[k]; !exists {
-			return nil, errset.ErrG.NewError(nil, "not support key %s", bindKey)
+			return nil, errgen.ErrG.NewError(nil, "not support key %s", bindKey)
 		} else {
 			buffer[idx] = val
 		}
