@@ -9,17 +9,25 @@ import (
 	"time"
 )
 
-type EntryFn func(ctx *appctx.CustomContext)
+type EntryFn[G any] func(ctx *appctx.CustomContext, g *G)
 
-func Entry(base context.Context, fn EntryFn, intervalSec int) {
+func EntryLoop[G any](base context.Context, fn EntryFn[G], intervalSec int) {
 	isRunning := true
 	sec := time.Duration(intervalSec) * time.Second
 	appCtx := appctx.WithStdContext(base)
 
 	log.Log.Proc.Debug("Top Entry start")
+	var global G
+	
 	for isRunning {
+		select {
+			case <- base.Done():
+				isRunning = false
+			default:
+		}
+		
 		utils.IntervalSleep(sec, time.Millisecond*10)
-		fn(appCtx)
+		fn(appCtx, &global)
 
 		if err := appCtx.Err(); err != nil {
 

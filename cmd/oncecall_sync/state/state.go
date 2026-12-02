@@ -2,8 +2,12 @@ package state
 
 import (
 	"context"
+	"oncecall/appctx"
+	"oncecall/connpool"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
+	"oncecall/extension/log"
+	"oncecall/extension/metric"
 
 	"oncecall/utils/generic"
 	"oncecall/vm"
@@ -11,19 +15,21 @@ import (
 )
 
 type SharedStateCommonCtl interface {
-	GetContext() context.Context
+	GetContext() *appctx.CustomContext
 	GetConnPool(ident string) (connPool types.ConnPool, err error)
 }
 
 type SharedStateManageCtl interface {
 	SharedStateCommonCtl
-	PushConnPool(ident string, pool types.ConnPoolCloser)
+	PushConnPool(ctx context.Context,
+		ident string,
+		config types.ConnConfig,
+		met metric.MetricExtension,
+		poolLog, genLog,
+		connLog log.LoggerLogExtension[any]) (error)
+	
 	PopConnPool(ident string)
-	DeleteThreadState(key ThreadKey)
-	GetThreadState(key ThreadKey) (isRun bool, exists bool)
 	ExistsConnPool(ident string) (is bool)
-	SetRunningThreadState(key ThreadKey)
-	SetStopThreadState(key ThreadKey)
 }
 
 type SharedStatePlanCtl interface {
@@ -37,19 +43,14 @@ type SharedState interface {
 }
 type ThreadState int
 
-const (
-	ThreadStateRunning ThreadState = 1 << iota
-	ThreadStateStop
-)
-
 type implSharedState struct {
-	ctx context.Context
+	ctx *appctx.CustomContext
 
 	connPool    *generic.SyncMap[string, types.ConnPoolCloser]
 	threadState *generic.SyncMap[ThreadKey, ThreadState]
 }
 
-func NewSharedState(ctx context.Context) SharedState {
+func NewSharedState(ctx *appctx.CustomContext) SharedState {
 	return &implSharedState{
 		ctx,
 		generic.NewGenericSyncMap[string, types.ConnPoolCloser](),
@@ -71,17 +72,8 @@ func (i *implSharedState) GetConnPool(ident string) (connPool types.ConnPool, er
 	return conn, nil
 }
 
-func (i *implSharedState) GetContext() context.Context {
+func (i *implSharedState) GetContext() *appctx.CustomContext {
 	return i.ctx
-}
-
-func (i *implSharedState) GetThreadState(key ThreadKey) (isRun bool, exists bool) {
-	state, is := i.threadState.Load(key)
-	if !is {
-		return false, false
-	}
-
-	return state == ThreadStateRunning, true
 }
 
 func (i *implSharedState) GetVm(lang string) (vm.Vm, error) {
@@ -89,26 +81,25 @@ func (i *implSharedState) GetVm(lang string) (vm.Vm, error) {
 }
 
 func (i *implSharedState) PopConnPool(ident string) {
-	i.connPool.Delete(ident)
+	data, exists := i.connPool.LoadAndDelete(ident)
+	if exists {
+		data.Close()
+	}
 }
 
-func (i *implSharedState) PushConnPool(ident string, pool types.ConnPoolCloser) {
+func (i *implSharedState)PushConnPool(ctx context.Context,
+	ident string,
+	config types.ConnConfig,
+	met metric.MetricExtension,
+	poolLog, genLog, connLog log.LoggerLogExtension[any]) error {
 	if p, exists := i.connPool.Load(ident); exists {
 		_ = p.Close()
 		i.connPool.Delete(ident)
 	}
-
-	i.connPool.Store(ident, pool)
-}
-
-func (i *implSharedState) SetRunningThreadState(key ThreadKey) {
-	i.threadState.Store(key, ThreadStateRunning)
-}
-
-func (i *implSharedState) SetStopThreadState(key ThreadKey) {
-	i.threadState.Store(key, ThreadStateStop)
-}
-
-func (i *implSharedState) DeleteThreadState(key ThreadKey) {
-	i.threadState.Delete(key)
+	p, connErr := connpool.NewConnPool(ctx, ident, config, met, poolLog, genLog, connLog)
+	if connErr != nil {
+		return errgen.ErrG.NewError(connErr, "")
+	}
+	i.connPool.Store(ident, p)
+	return nil
 }

@@ -6,11 +6,11 @@ import (
 
 type ThreadKey generic.Pair[string, string]
 
-func NewIdentKey(dbID, scriptName string) ThreadKey {
-	return ThreadKey{dbID, scriptName}
+func NewIdentKey(poolDB, scriptName string) ThreadKey {
+	return ThreadKey{poolDB, scriptName}
 }
 
-func (k *ThreadKey) DbID() string {
+func (k *ThreadKey) PoolID() string {
 	return k.First
 }
 

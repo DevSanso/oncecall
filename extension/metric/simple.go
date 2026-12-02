@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"sync"
+	"math"
 )
 
 type SimpleMetricExtension struct {
@@ -14,6 +15,10 @@ type SimpleMetricExtension struct {
 func (s *SimpleMetricExtension) Get(name, key string) float64 {
 	s.rw.RLock()
 	defer s.rw.RUnlock()
+
+	if s.m == nil {
+		return -math.MaxFloat64
+	}
 
 	return s.m[name][key]
 }

@@ -4,9 +4,9 @@ import (
 	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/entry/master"
 	"oncecall/cmd/oncecall_sync/global/log"
-	"oncecall/errgen"
+	"oncecall/msg"
 	"oncecall/utils/generic"
-	"time"
+	"sync"
 )
 
 func masterCurrentProcList(m master.ProcManager, list []string) (alive []string, down []string) {
@@ -24,60 +24,61 @@ func masterCurrentProcList(m master.ProcManager, list []string) (alive []string,
 	return
 }
 
-func masterDownStart(m master.ProcManager, down []string) error {
+func masterReStartDownProc(ctx *appctx.CustomContext, m master.ProcManager, down []string) {
 	for _, l := range down {
 		pid, err := m.Start(l)
 
 		if err != nil {
-			return err
+			ctx.InsertMsg(err, appctx.CustomContextMsg{
+				Code: msg.SYNC___MASTER_SYNC_ROCESS_START_FAILED,
+				Target: msg.SYNC_TAGET,
+			}, appctx.CustomContextLogFormat {
+				Fmt: "failed run proc, syncIdent:%s",
+				Args: []any{l},
+			})
+			return 
 		}
 
 		log.Log.Manage.Info("start (ident:%s, pid:%d) success", l, pid)
 	}
-	return nil
 }
 
-func masterDownAliveProc(m master.ProcManager, killList []string) error {
+func masterDownAliveProc(ctx *appctx.CustomContext, m master.ProcManager, killList []string)  {
 	for _, l := range killList {
 		if err := m.Kill(l); err != nil {
-			return errgen.ErrG.NewError(err, "kill %s failed", l)
+			ctx.InsertMsg(err, appctx.CustomContextMsg{
+				Code: msg.SYNC___MASTER_SYNC_ROCESS_KILL_FAILED,
+				Target: msg.SYNC_TAGET,
+			}, appctx.CustomContextLogFormat {
+				Fmt: "failed kill proc, syncIdent:%s",
+				Args: []any{l},
+			})
+			return 
 		}
 	}
-
-	return nil
 }
 
-func MasterEntry(ctx *appctx.CustomContext) {
-	procManager := master.NewProcManager()
-	dbFetcher := master.NewDbFetcher()
+type MasterEntryGlobal struct {
+	procMasterManager master.ProcManager
+	dbMasterFetcher master.DbFetcher
+	initMasterOnce sync.Once
+}
 
-entry:
-	for {
-		select {
-		case <-ctx.Done():
-			break entry
-		default:
-		}
+func MasterEntry(ctx *appctx.CustomContext, g *MasterEntryGlobal) {
+	g.initMasterOnce.Do(func() {
+		g.procMasterManager = master.NewProcManager()
+		g.dbMasterFetcher = master.NewDbFetcher()
+	})
 
-		list := dbFetcher.DBListIdent(ctx)
-		if listErr := ctx.Err(); listErr != nil {
-			log.Log.Manage.Error("%s", listErr.Error())
-			continue
-		}
+	list := g.dbMasterFetcher.DBListIdent(ctx)
+	if ctx.IsErr() { return }
 
-		alive, down := masterCurrentProcList(procManager, list)
-		killList := generic.Difference(alive, procManager.List())
+	alive, down := masterCurrentProcList(g.procMasterManager, list)
+	killList := generic.Difference(alive, g.procMasterManager.List())
 
-		if startErr := masterDownStart(procManager, down); startErr != nil {
-			frame := errgen.ErrG.NewError(startErr, "master entry start process failed")
-			log.Log.Manage.Error(frame.Error())
-		}
-
-		if killErr := masterDownAliveProc(procManager, killList); killErr != nil {
-			frame := errgen.ErrG.NewError(killErr, "master entry kill process failed")
-			log.Log.Manage.Error(frame.Error())
-		}
-
-		time.Sleep(10 * time.Second)
-	}
+	masterReStartDownProc(ctx, g.procMasterManager, down)
+	if ctx.IsErr() { return }
+	
+	masterDownAliveProc(ctx, g.procMasterManager, killList)
+	if ctx.IsErr() { return }
 }

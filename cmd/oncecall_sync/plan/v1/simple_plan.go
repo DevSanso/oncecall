@@ -17,13 +17,13 @@ import (
 	"time"
 )
 
-type PlanV1 struct {
+type SimplePlanV1 struct {
 	name string
 
 	initVal struct {
 		initFlag atomic.Bool
 		once     sync.Once
-		useConf  cfg.ScriptConfig
+		useConf  cfg.PlanConfig
 		sqlFlag  bool
 
 		readConnPool         []conntype.ConnPool
@@ -34,15 +34,21 @@ type PlanV1 struct {
 	}
 }
 
-func (p *PlanV1) Close() error {
+func (p *SimplePlanV1) Close() error {
 	return nil
 }
 
-func (p *PlanV1) Init(s state.SharedStatePlanCtl, conf cfg.ScriptConfig) error {
-	if !p.initVal.initFlag.Load() {
+func (p *SimplePlanV1) Init(s state.SharedStatePlanCtl, pConf cfg.PlanConfig) error {
+	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
 	var err error = nil
+
+	if pConf.Simple == nil {
+		return errgen.ErrG.NewError(nil, "Simple Plan Config is nil")
+	}
+
+	conf := pConf.Simple
 
 	p.initVal.once.Do(func() {
 		for idx := range conf.Plans.Read {
@@ -67,20 +73,24 @@ func (p *PlanV1) Init(s state.SharedStatePlanCtl, conf cfg.ScriptConfig) error {
 		}
 
 		p.initVal.syncPool = syncP
-		p.initVal.useConf = conf
+		p.initVal.useConf = pConf
 		p.initVal.initFlag.Store(true)
 	})
 
 	return err
 }
 
-func (p *PlanV1) initSelf(planState *PlanState) error {
+func (p *SimplePlanV1) initSelf(planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitSelf.Load() {
 		return nil
 	}
 
-	for _, initQuery := range p.initVal.useConf.Init.Self {
+	if p.initVal.useConf.Simple.Init == nil || p.initVal.useConf.Simple.Init.Self == nil {
+		return nil
+	}
+
+	for _, initQuery := range p.initVal.useConf.Simple.Init.Self {
 		data, _, _, triggerErr := p.initVal.syncPool.RunQuery(ctx, &conntype.QueryArgs{
 			Query:         initQuery.TriggerQuery,
 			Args:          nil,
@@ -108,13 +118,17 @@ func (p *PlanV1) initSelf(planState *PlanState) error {
 	return nil
 }
 
-func (p *PlanV1) initOther(planState *PlanState) error {
+func (p *SimplePlanV1) initOther(planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitOther.Load() {
 		return nil
 	}
 
-	for k, val := range p.initVal.useConf.Init.Other {
+	if p.initVal.useConf.Simple.Init == nil || p.initVal.useConf.Simple.Init.Other == nil {
+		return nil
+	}
+
+	for k, val := range p.initVal.useConf.Simple.Init.Other {
 		pIdx, ok := p.initVal.readConnPoolIndexMap[k]
 		if !ok {
 			return errgen.ErrG.NewError(nil, "not exists %s", k)
@@ -150,7 +164,11 @@ func (p *PlanV1) initOther(planState *PlanState) error {
 	return nil
 }
 
-func (p *PlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.ScriptQueryPlan) ([][]any, error) {
+func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.ScriptQueryPlan) ([][]any, error) {
+	if qPlan.Bind == nil {
+		return nil, nil
+	}
+
 	if qPlan.Bind.SQL != nil {
 		return planState.sqlDB.Select(planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
 	} else if qPlan.Bind.Vm != nil {
@@ -165,13 +183,17 @@ func (p *PlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.Scrip
 	return nil, nil
 }
 
-func (p *PlanV1) readRun(planState *PlanState) error {
+func (p *SimplePlanV1) readRun(planState *PlanState) error {
 	var data [][]any = nil
 	var names []string = nil
 	var colType []types.ConnPoolColType = nil
 	var err error = nil
 
-	for readIdx, readPlan := range p.initVal.useConf.Plans.Read {
+	if p.initVal.useConf.Simple.Plans.Read == nil {
+		return nil
+	}
+
+	for readIdx, readPlan := range p.initVal.useConf.Simple.Plans.Read {
 
 		readP := p.initVal.readConnPool[readIdx]
 
@@ -218,22 +240,22 @@ func (p *PlanV1) readRun(planState *PlanState) error {
 	return err
 }
 
-func (p *PlanV1) syncRun(planState *PlanState) error {
-	data, err := p.runBind(nil, planState, &p.initVal.useConf.Plans.Sync)
+func (p *SimplePlanV1) syncRun(planState *PlanState) error {
+	data, err := p.runBind(nil, planState, &p.initVal.useConf.Simple.Plans.Sync)
 	if err != nil {
 		return err
 	}
 
 	return p.initVal.syncPool.RunExecute(planState.ctx, &conntype.ExecArgs{
-		Query:         p.initVal.useConf.Plans.Sync.Query,
+		Query:         p.initVal.useConf.Simple.Plans.Sync.Query,
 		Args:          data,
-		IsTransaction: p.initVal.useConf.Plans.Sync.Tran,
+		IsTransaction: p.initVal.useConf.Simple.Plans.Sync.Tran,
 	})
 }
 
-func (p *PlanV1) Run(planState *PlanState, isWait bool) error {
+func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 	if isWait {
-		interval := time.Duration(p.initVal.useConf.Interval.Sec) * time.Second
+		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
 
@@ -259,4 +281,4 @@ func (p *PlanV1) Run(planState *PlanState, isWait bool) error {
 
 }
 
-var _ Plan = (*PlanV1)(nil)
+var _ Plan = (*SimplePlanV1)(nil)

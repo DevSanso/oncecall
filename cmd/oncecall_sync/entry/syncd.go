@@ -13,6 +13,8 @@ import (
 	"oncecall/connpool"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
+	"oncecall/msg"
+	"sync"
 
 	"oncecall/utils"
 	"oncecall/utils/generic"
@@ -46,7 +48,7 @@ func syncdResetDbList(s state.SharedState, fetcher syncd.DbFetcher) error {
 	return nil
 }
 
-func syncdResetScriptPlan(s state.SharedState, private *syncd.PrivateState, ks []string, scriptList map[string]generic.Pair[[16]byte, cfg.ScriptConfig]) {
+func syncdResetScriptPlan(s state.SharedState, private *syncd.PrivateState, ks []string, scriptList map[string]generic.Pair[[16]byte, cfg.PlanConfig]) {
 	/**private.PlanMap.Range(func(key string, _ syncd.PlanData) bool {
 		if !slices.Contains(ks, key) {
 			private.PlanMap.Delete(key)
@@ -120,55 +122,47 @@ func syncdBackground(self types.ConnPool, shared state.SharedStateManageCtl, pri
 	}*/
 }
 
-func SyncdEntry(ctx *appctx.CustomContext) {
-	syncdCtx, syncdCancel := context.WithCancel(ctx)
+var (
+	gSyncShared state.SharedState
+	gSyncPrivate *syncd.PrivateState
+	gSyncFetcher syncd.DbFetcher
+	gSyncProc syncd.ProcSync
+	gInitSyncOnce sync.Once
+)
 
-	defer syncdCancel()
-	shared := state.NewSharedState(syncdCtx)
-	private := syncd.NewPrivateState(syncdCtx, metric.Metric, log.Log.Proc)
-	fetcher := syncd.NewDbFetcher()
-	proc := syncd.ProcSync{}
+type SyncdEntryGlobal struct {
+	shared state.SharedState
+	private *syncd.PrivateState
+	fetcher syncd.DbFetcher
+	proc syncd.ProcSync
+	syncOnce sync.Once
 
-	selfConnInfo, selfErr := fetcher.Self(shared.GetContext())
-	if selfErr != nil {
-		frame := errgen.ErrG.NewError(selfErr, "self get conn info failed %s", config.SyncIdent)
-		log.Log.Proc.Error("%s", frame.Error())
-		return
-	}
+	self types.ConnPoolCloser
+}
+
+func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
+	gInitSyncOnce.Do(func() {
+		gSyncShared = state.NewSharedState(ctx)
+		gSyncPrivate = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Proc)
+		gSyncFetcher = syncd.NewDbFetcher()
+		gSyncProc =  syncd.ProcSync{}
+	})
+	
+	selfConnInfo := gSyncFetcher.Self(gSyncShared.GetContext())
+	if ctx.IsErr() {return}
 
 	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, selfConnInfo, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
 	if selfConnErr != nil {
-		frame := errgen.ErrG.NewError(selfConnErr, "self get conn failed %s", config.SyncIdent)
-		log.Log.Proc.Error("%s", frame.Error())
+		ctx.InsertMsg(selfConnErr, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code: msg.SYNC___SYNCD_GET_FAILED_SELF_POOL,
+		}, appctx.CustomContextLogFormat{
+			Fmt:"system = %s , ident = %s"
+			Args: []any{config.SyncSystem, config.SyncIdent},
+		})
 		return
 	}
 
-	go syncdBackground(selfConn, shared, private)
-
-entry:
-	for {
-		select {
-		case <-syncdCtx.Done():
-			break entry
-		default:
-		}
-
-		if !proc.IsParentRunning() {
-			frame := errgen.ErrG.NewError(nil, "master process is down")
-			log.Log.Proc.Error("%s", frame.Error())
-			break entry
-		}
-
-		if dbListResetErr := syncdResetDbList(shared, fetcher); dbListResetErr != nil {
-			log.Log.Proc.Error("%s", dbListResetErr.Error())
-			break entry
-		}
-
-		if scriptResetErr := syncdResetScript(shared, private, fetcher); scriptResetErr != nil {
-			log.Log.Proc.Error("%s", scriptResetErr.Error())
-			break entry
-		}
-
-		utils.IntervalSleep(time.Minute, time.Millisecond*100)
-	}
+	selfConnInfo := gSyncFetcher.DBList(gSyncShared.GetContext())
+	if ctx.IsErr() {return}
 }

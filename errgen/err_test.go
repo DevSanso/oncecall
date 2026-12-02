@@ -8,7 +8,7 @@ import (
 )
 
 func TestErr(t *testing.T) {
-	firstErr := ErrG.NewError(io.ErrUnexpectedEOF, "%s", "testing")
+	firstErr := ErrG.NewError(io.ErrUnexpectedEOF, "is tesintg")
 	fmt.Println(firstErr.Error())
 	fmt.Println("")
 

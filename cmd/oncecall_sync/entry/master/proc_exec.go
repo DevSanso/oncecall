@@ -3,6 +3,7 @@ package master
 import (
 	"fmt"
 	"maps"
+	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/errgen"
 
 	"os"
@@ -53,7 +54,7 @@ func (pm *implProcManager) Start(syncIdent string) (int, error) {
 	}
 
 	forkParam := append(
-		[]string{fmt.Sprintf("--syncIdent=%s", syncIdent)},
+		[]string{fmt.Sprintf("--system=%s --syncIdent=%s", config.SyncSystem, syncIdent)},
 		pm.rootFlagStr...,
 	)
 

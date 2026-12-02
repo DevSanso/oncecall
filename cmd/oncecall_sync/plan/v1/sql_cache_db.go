@@ -90,7 +90,7 @@ func (p *sqlCacheMap) InsertPlanData(planIdx int, data [][]any) error {
 		}
 	}
 
-	insertSQL := fmt.Sprintf("INSERT INTO plan%d values(%s)", buf.String())
+	insertSQL := fmt.Sprintf("INSERT INTO plan%d values(%s)", planIdx, buf.String())
 	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         insertSQL,
 		Args:          data,

@@ -7,7 +7,7 @@ import (
 )
 
 type Plan interface {
-	Init(state.SharedStatePlanCtl, cfg.ScriptConfig) error
+	Init(state.SharedStatePlanCtl, cfg.PlanConfig) error
 	Run(planState *PlanState, isWait bool) error
 	io.Closer
 }

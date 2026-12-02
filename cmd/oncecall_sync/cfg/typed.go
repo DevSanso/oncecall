@@ -30,7 +30,7 @@ type ScriptQueryPlan struct {
 	} `toml:"is_next"`
 }
 
-type ScriptConfig struct {
+type SimplePlanConfig struct {
 	Interval struct {
 		Sec int `toml:"sec"`
 	} `toml:"interval"`
@@ -63,6 +63,11 @@ type ScriptConfig struct {
 		} `toml:"read"`
 		Sync ScriptQueryPlan `toml:"sync"`
 	} `toml:"plan"`
+}
+
+type PlanConfig struct {
+	Type string `toml:"p_type"`
+	Simple *SimplePlanConfig `toml:"simple"`
 }
 
 type ProcessConfig struct {
@@ -209,7 +214,7 @@ var (
 						Script       string `toml:"script"`
 					}{
 						SelfConnInfo: "SELECT * FROM db_list where db_uuid = $1 and is_enable = true",
-						DbList:       "SELECT * FROM db_list where is_enable = true and db_uuid != $1",
+						DbList:       "SELECT * FROM db_list where is_enable = true and system = $1 and db_uuid != $2",
 						DbOption:     `SELECT opt.db_uuid, opt."key", opt.value FROM db_option opt where exists db_uuid = $1`,
 						Script: `SELECT s.script_name, s.script_data 
 						from scripts s join db_script_link link 
