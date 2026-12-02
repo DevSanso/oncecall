@@ -1,7 +1,6 @@
 package entry
 
 import (
-	"context"
 	"maps"
 	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/cfg"
@@ -16,10 +15,8 @@ import (
 	"oncecall/msg"
 	"sync"
 
-	"oncecall/utils"
 	"oncecall/utils/generic"
 	"slices"
-	"time"
 )
 
 func syncdResetDbList(s state.SharedState, fetcher syncd.DbFetcher) error {
@@ -123,18 +120,18 @@ func syncdBackground(self types.ConnPool, shared state.SharedStateManageCtl, pri
 }
 
 var (
-	gSyncShared state.SharedState
-	gSyncPrivate *syncd.PrivateState
-	gSyncFetcher syncd.DbFetcher
-	gSyncProc syncd.ProcSync
+	gSyncShared   state.SharedState
+	gSyncPrivate  *syncd.PrivateState
+	gSyncFetcher  syncd.DbFetcher
+	gSyncProc     syncd.ProcSync
 	gInitSyncOnce sync.Once
 )
 
 type SyncdEntryGlobal struct {
-	shared state.SharedState
-	private *syncd.PrivateState
-	fetcher syncd.DbFetcher
-	proc syncd.ProcSync
+	shared   state.SharedState
+	private  *syncd.PrivateState
+	fetcher  syncd.DbFetcher
+	proc     syncd.ProcSync
 	syncOnce sync.Once
 
 	self types.ConnPoolCloser
@@ -145,24 +142,28 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		gSyncShared = state.NewSharedState(ctx)
 		gSyncPrivate = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Proc)
 		gSyncFetcher = syncd.NewDbFetcher()
-		gSyncProc =  syncd.ProcSync{}
+		gSyncProc = syncd.ProcSync{}
 	})
-	
-	selfConnInfo := gSyncFetcher.Self(gSyncShared.GetContext())
-	if ctx.IsErr() {return}
+
+	selfConnInfo := gSyncFetcher.Self(ctx)
+	if ctx.IsErr() {
+		return
+	}
 
 	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, selfConnInfo, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
 	if selfConnErr != nil {
 		ctx.InsertMsg(selfConnErr, appctx.CustomContextMsg{
 			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_GET_FAILED_SELF_POOL,
+			Code:   msg.SYNC___SYNCD_GET_FAILED_SELF_POOL,
 		}, appctx.CustomContextLogFormat{
-			Fmt:"system = %s , ident = %s"
+			Fmt:  "system = %s , ident = %s",
 			Args: []any{config.SyncSystem, config.SyncIdent},
 		})
 		return
 	}
 
-	selfConnInfo := gSyncFetcher.DBList(gSyncShared.GetContext())
-	if ctx.IsErr() {return}
+	listConnInfo := gSyncFetcher.DBList(ctx)
+	if ctx.IsErr() {
+		return
+	}
 }

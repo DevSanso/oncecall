@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"context"
 	"oncecall/cmd/oncecall_sync/cfg"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/state"
@@ -21,10 +22,11 @@ type SimplePlanV1 struct {
 	name string
 
 	initVal struct {
-		initFlag atomic.Bool
-		once     sync.Once
-		useConf  cfg.PlanConfig
-		sqlFlag  bool
+		sharedStateCtx context.Context
+		initFlag       atomic.Bool
+		once           sync.Once
+		useConf        cfg.PlanConfig
+		sqlFlag        bool
 
 		readConnPool         []conntype.ConnPool
 		readConnPoolIndexMap map[string]int
@@ -71,7 +73,7 @@ func (p *SimplePlanV1) Init(s state.SharedStatePlanCtl, pConf cfg.PlanConfig) er
 			err = errgen.ErrG.NewError(nil, "not find pool %s", syncErr)
 			return
 		}
-
+		p.initVal.sharedStateCtx = s.GetContext()
 		p.initVal.syncPool = syncP
 		p.initVal.useConf = pConf
 		p.initVal.initFlag.Store(true)
@@ -252,33 +254,47 @@ func (p *SimplePlanV1) syncRun(planState *PlanState) error {
 		IsTransaction: p.initVal.useConf.Simple.Plans.Sync.Tran,
 	})
 }
+func (p *SimplePlanV1) subRun(planState *PlanState, fnName string, fn func(*PlanState) error) error {
+	doneChan := planState.ctx.Done()
+	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
+	var ret error = nil
+
+	select {
+	case <-doneChan:
+		ret = errgen.ErrG.NewError(nil, "timeout context, fn:%s", fnName)
+	case <-sharedDoneChan:
+		ret = errgen.ErrG.NewError(nil, "shared state timeout context, fn:%s", fnName)
+	default:
+		ret = fn(planState)
+	}
+
+	return ret
+}
 func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 	if isWait {
 		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
-
 	defer planState.paramMap.Clear()
 
-	if err := p.initSelf(planState); err != nil {
-		return errgen.ErrG.NewError(nil, "")
+	if err := p.subRun(planState, "init.self", p.initSelf); err != nil {
+		return errgen.ErrG.NewError(err, "")
 	}
 
-	if err := p.initOther(planState); err != nil {
-		return errgen.ErrG.NewError(nil, "")
+	if err := p.subRun(planState, "init.other", p.initOther); err != nil {
+		return errgen.ErrG.NewError(err, "")
 	}
 
-	if err := p.readRun(planState); err != nil {
-		return errgen.ErrG.NewError(nil, "")
+	if err := p.subRun(planState, "init.read", p.readRun); err != nil {
+		return errgen.ErrG.NewError(err, "")
 	}
 
-	if err := p.syncRun(planState); err != nil {
-		return errgen.ErrG.NewError(nil, "")
+	if err := p.subRun(planState, "init.sync", p.syncRun); err != nil {
+		return errgen.ErrG.NewError(err, "")
 	}
 
 	return nil
-
 }
 
 var _ Plan = (*SimplePlanV1)(nil)
