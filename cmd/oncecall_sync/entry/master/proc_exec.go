@@ -3,6 +3,7 @@ package master
 import (
 	"fmt"
 	"maps"
+	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/errgen"
 
@@ -19,42 +20,42 @@ type managedProcess struct {
 }
 
 type ProcManager interface {
-	Start(syncIdent string) (int, error)
-	Alive(syncIdent string) bool
-	Kill(syncIdent string) error
-	List() []string
+	Start(syncGroup, syncIdent string) (int, error)
+	Alive(syncGroup, syncIdent string) bool
+	Kill(syncGroup, syncIdent string) error
+	List() []vo.SyncdIdent
 }
 type implProcManager struct {
 	mu          sync.RWMutex
 	rootFlagStr []string
 	rootPid     int
-	procs       map[string]managedProcess
+	procs       map[vo.SyncdIdent]managedProcess
 }
 
 func NewProcManager() ProcManager {
 
 	return &implProcManager{
-		procs:       make(map[string]managedProcess, 10),
+		procs:       make(map[vo.SyncdIdent]managedProcess, 10),
 		rootFlagStr: append(make([]string, 0, 10), os.Args...),
 		rootPid:     os.Getpid(),
 		mu:          sync.RWMutex{},
 	}
 }
 
-func (pm *implProcManager) List() []string {
+func (pm *implProcManager) List() []vo.SyncdIdent {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
 	return slices.Collect(maps.Keys(pm.procs))
 }
 
-func (pm *implProcManager) Start(syncIdent string) (int, error) {
+func (pm *implProcManager) Start(syncGroup, syncIdent string) (int, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return 0, err
 	}
 
 	forkParam := append(
-		[]string{fmt.Sprintf("--system=%s --syncIdent=%s", config.SyncSystem, syncIdent)},
+		[]string{fmt.Sprintf("--system=%s --syncGroup=%s --syncIdent=%s", config.SyncSystem, syncGroup, syncIdent)},
 		pm.rootFlagStr...,
 	)
 
@@ -71,17 +72,17 @@ func (pm *implProcManager) Start(syncIdent string) (int, error) {
 
 	pm.mu.Lock()
 	if pm.procs == nil {
-		pm.procs = make(map[string]managedProcess)
+		pm.procs = make(map[vo.SyncdIdent]managedProcess)
 	}
-	pm.procs[syncIdent] = p
+	pm.procs[vo.SyncdIdent {Group: syncGroup, Ident: syncIdent}] = p
 	pm.mu.Unlock()
 
 	return p.PID, nil
 }
 
-func (pm *implProcManager) Alive(syncIdent string) bool {
+func (pm *implProcManager) Alive(syncGroup, syncIdent string) bool {
 	pm.mu.RLock()
-	p, ok := pm.procs[syncIdent]
+	p, ok := pm.procs[vo.SyncdIdent {Group: syncGroup, Ident: syncIdent}]
 	rootPid := pm.rootPid
 	pm.mu.RUnlock()
 
@@ -102,9 +103,9 @@ func (pm *implProcManager) Alive(syncIdent string) bool {
 	return ppid == rootPid
 }
 
-func (pm *implProcManager) Kill(syncIdent string) error {
+func (pm *implProcManager) Kill(syncGroup, syncIdent string) error {
 	pm.mu.RLock()
-	p, ok := pm.procs[syncIdent]
+	p, ok := pm.procs[vo.SyncdIdent {Group: syncGroup, Ident: syncIdent}]
 	rootPid := pm.rootPid
 	pm.mu.RUnlock()
 
@@ -146,7 +147,7 @@ func (pm *implProcManager) Kill(syncIdent string) error {
 	}
 
 	pm.mu.Lock()
-	delete(pm.procs, syncIdent)
+	delete(pm.procs, vo.SyncdIdent {Group: syncGroup, Ident: syncIdent})
 	pm.mu.Unlock()
 
 	return nil

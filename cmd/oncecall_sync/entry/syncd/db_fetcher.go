@@ -104,7 +104,7 @@ func (i implDbFetcher) Self(ctx *appctx.CustomContext) cfg.ConnConfig {
 
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
 		Query:         config.Config.Cmd.Db.Query.Sync.DbList,
-		Args:          []any{config.SyncSystem, config.SyncIdent},
+		Args:          []any{config.SyncSystem, config.SyncGroup, config.SyncIdent},
 		IsTransaction: false,
 	})
 
@@ -124,8 +124,8 @@ func (i implDbFetcher) Self(ctx *appctx.CustomContext) cfg.ConnConfig {
 			Target: msg.SYNC_TAGET,
 			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
 		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: not unique data, ident=%s",
-			Args : []any{config.SyncIdent},
+			Fmt : "SELF: not unique data, group=%s ident=%s",
+			Args : []any{config.SyncGroup, config.SyncIdent},
 		})
 		return ret
 	}
@@ -149,7 +149,7 @@ func (i implDbFetcher) Self(ctx *appctx.CustomContext) cfg.ConnConfig {
 			Target: msg.SYNC_TAGET,
 			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
 		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: %s != %s",
+			Fmt : "SELF: %s != %s || %s != %s",
 			Args : []any{ident, config.SyncIdent},
 		})
 		return ret

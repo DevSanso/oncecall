@@ -29,7 +29,8 @@ type SimplePlanV1 struct {
 		sqlFlag        bool
 
 		readConnPool         []conntype.ConnPool
-		readConnPoolIndexMap map[string]int
+		//group,ident
+		readConnPoolIndexMap map[generic.Pair[string, string]]int
 
 		syncPool conntype.ConnPool
 		vmPool   pool.PoolExtension[generic.NoImplCloser[vm.Vm], [][]any]
@@ -40,7 +41,7 @@ func (p *SimplePlanV1) Close() error {
 	return nil
 }
 
-func (p *SimplePlanV1) Init(s state.SharedStatePlanCtl, pConf cfg.PlanConfig) error {
+func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -53,9 +54,18 @@ func (p *SimplePlanV1) Init(s state.SharedStatePlanCtl, pConf cfg.PlanConfig) er
 	conf := pConf.Simple
 
 	p.initVal.once.Do(func() {
+		p.initVal.readConnPoolIndexMap = make(map[generic.Pair[string, string]]int, len(conf.Plans.Read))
+		
 		for idx := range conf.Plans.Read {
 			ident := conf.Plans.Read[idx].ReadIdent
-			readP, pErr := s.GetConnPool(ident)
+			group := conf.Plans.Read[idx].ReadGroup
+			shared := s.Get(group)
+			if shared == nil {
+				err = errgen.ErrG.NewError(nil, "not exists group %s", group)
+				return
+			}
+			
+			readP, pErr := shared.GetConnPool(ident)
 			if pErr != nil {
 				err = errgen.ErrG.NewError(nil, "not find pool %s", ident)
 				return
@@ -66,13 +76,25 @@ func (p *SimplePlanV1) Init(s state.SharedStatePlanCtl, pConf cfg.PlanConfig) er
 			}
 
 			p.initVal.readConnPool = append(p.initVal.readConnPool, readP)
-			p.initVal.readConnPoolIndexMap[ident] = len(p.initVal.readConnPool) - 1
+			p.initVal.readConnPoolIndexMap[generic.Pair[string, string]{First :group, Second: ident}] = len(p.initVal.readConnPool) - 1
 		}
-		syncP, syncErr := s.GetConnPool(config.SyncIdent)
-		if syncErr != nil {
-			err = errgen.ErrG.NewError(nil, "not find pool %s", syncErr)
+
+		if conf.Plans.Sync.Bind != nil && conf.Plans.Sync.Bind.SQL != nil {
+			p.initVal.sqlFlag = true
+		}
+
+		shared := s.Get(config.SyncGroup)
+		if shared == nil {
+			err = errgen.ErrG.NewError(nil, "not exists sync group %s", config.SyncGroup)
 			return
 		}
+		
+		syncP, syncErr := shared.GetConnPool(config.SyncIdent)
+		if syncErr != nil {
+			err = errgen.ErrG.NewError(nil, "not find sync pool %s", syncErr)
+			return
+		}
+		
 		p.initVal.sharedStateCtx = s.GetContext()
 		p.initVal.syncPool = syncP
 		p.initVal.useConf = pConf
@@ -120,20 +142,27 @@ func (p *SimplePlanV1) initSelf(planState *PlanState) error {
 	return nil
 }
 
-func (p *SimplePlanV1) initOther(planState *PlanState) error {
+func (p *SimplePlanV1) initRead(planState *PlanState) error {
 	ctx := planState.ctx
-	if planState.isInitOther.Load() {
+	if planState.isInitRead.Load() {
 		return nil
 	}
 
-	if p.initVal.useConf.Simple.Init == nil || p.initVal.useConf.Simple.Init.Other == nil {
+	if p.initVal.useConf.Simple.Init == nil || p.initVal.useConf.Simple.Init.Read == nil {
 		return nil
 	}
 
-	for k, val := range p.initVal.useConf.Simple.Init.Other {
-		pIdx, ok := p.initVal.readConnPoolIndexMap[k]
+	for k, val := range p.initVal.useConf.Simple.Init.Read {
+		if k >= len(p.initVal.useConf.Simple.Plans.Read) {
+			return errgen.ErrG.NewError(nil, "not exists read idx %d", k)
+		}
+
+		group := p.initVal.useConf.Simple.Plans.Read[k].ReadGroup
+		ident := p.initVal.useConf.Simple.Plans.Read[k].ReadIdent
+		pIdx, ok := p.initVal.readConnPoolIndexMap[generic.Pair[string, string]{First: group, Second: ident}]
+		
 		if !ok {
-			return errgen.ErrG.NewError(nil, "not exists %s", k)
+			return errgen.ErrG.NewError(nil, "not exists db[%s:%s], idx[%d]", group, ident, k)
 		}
 		initDb := p.initVal.readConnPool[pIdx]
 		data, _, _, triggerErr := initDb.RunQuery(ctx, &conntype.QueryArgs{
@@ -143,7 +172,7 @@ func (p *SimplePlanV1) initOther(planState *PlanState) error {
 		})
 
 		if triggerErr != nil {
-			return errgen.ErrG.NewError(triggerErr, "init failed, trigger query failed db[%s]", k)
+			return errgen.ErrG.NewError(triggerErr, "init failed, trigger query failed db[%s:%s]", group, ident)
 		}
 
 		if len(data) <= 0 {
@@ -158,7 +187,7 @@ func (p *SimplePlanV1) initOther(planState *PlanState) error {
 			})
 
 			if initErr != nil {
-				return errgen.ErrG.NewError(initErr, "init failed, init query failed db[%s] idx[%d]", k, idx)
+				return errgen.ErrG.NewError(initErr, "init failed, init query failed db[%s:%s] idx[%d]", group, ident, idx)
 			}
 		}
 	}
@@ -282,7 +311,7 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 		return errgen.ErrG.NewError(err, "")
 	}
 
-	if err := p.subRun(planState, "init.other", p.initOther); err != nil {
+	if err := p.subRun(planState, "init.other", p.initRead); err != nil {
 		return errgen.ErrG.NewError(err, "")
 	}
 

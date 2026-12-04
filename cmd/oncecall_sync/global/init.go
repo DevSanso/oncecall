@@ -31,6 +31,7 @@ var (
 	cfgFile    = flag.String("cfgPath", "../cfg/oncecall.query.toml", "config file")
 	cpu        = flag.Int("cpu", runtime.NumCPU()/2, "cpu core")
 	syncIdent  = flag.String("syncIdent", "", "sync conn ident")
+	syncGroup  = flag.String("syncGroup", "", "sync conn group")
 	syncSystem = flag.String("syncSystem", "", "syncSystem")
 )
 
@@ -175,6 +176,7 @@ func init() {
 
 	config.SyncIdent = *syncIdent
 	config.SyncSystem = *syncSystem
+	config.SyncGroup = *syncGroup
 
 	log2.Log.Proc.Info("init all success")
 }

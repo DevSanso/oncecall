@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
+	"oncecall/utils/generic"
 	"slices"
 	"strings"
 )
@@ -162,7 +163,7 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 		return nil, nil, nil, errgen.ErrG.NewError(colErr, "can't get column type")
 	}
 
-	ret := make([][]any, 0, 5)
+	ret := make([][]any, 0, 10)
 	isFrist := false
 	tyBuf := make([]types.ConnPoolColType, len(cType))
 
@@ -182,7 +183,7 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 			return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type,type:%s", dType)
 		}
 	}
-
+	
 	for r.Next() {
 		rowD := make([]any, len(cType))
 		if !isFrist {
@@ -223,7 +224,7 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 			return nil, nil, nil, errgen.ErrG.NewError(scanErr, "exec sql scan failed,")
 		}
 
-		ret = append(ret, rowD)
+		ret = generic.FixAppend(ret, rowD, 1000)
 	}
 	return ret, name, tyBuf, nil
 }

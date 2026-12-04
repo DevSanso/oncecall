@@ -3,18 +3,19 @@ package entry
 import (
 	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/entry/master"
+	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/log"
 	"oncecall/msg"
 	"oncecall/utils/generic"
 	"sync"
 )
 
-func masterCurrentProcList(m master.ProcManager, list []string) (alive []string, down []string) {
-	alive = make([]string, 0, len(list))
-	down = make([]string, 0, len(list))
+func masterCurrentProcList(m master.ProcManager, list []vo.SyncdIdent) (alive []vo.SyncdIdent, down []vo.SyncdIdent) {
+	alive = make([]vo.SyncdIdent, 0, len(list))
+	down = make([]vo.SyncdIdent, 0, len(list))
 
 	for _, s := range list {
-		if m.Alive(s) {
+		if m.Alive(s.Group, s.Ident) {
 			alive = append(alive, s)
 		} else {
 			down = append(down, s)
@@ -24,9 +25,9 @@ func masterCurrentProcList(m master.ProcManager, list []string) (alive []string,
 	return
 }
 
-func masterReStartDownProc(ctx *appctx.CustomContext, m master.ProcManager, down []string) {
+func masterReStartDownProc(ctx *appctx.CustomContext, m master.ProcManager, down []vo.SyncdIdent) {
 	for _, l := range down {
-		pid, err := m.Start(l)
+		pid, err := m.Start(l.Group, l.Ident)
 
 		if err != nil {
 			ctx.InsertMsg(err, appctx.CustomContextMsg{
@@ -43,9 +44,9 @@ func masterReStartDownProc(ctx *appctx.CustomContext, m master.ProcManager, down
 	}
 }
 
-func masterDownAliveProc(ctx *appctx.CustomContext, m master.ProcManager, killList []string)  {
+func masterDownAliveProc(ctx *appctx.CustomContext, m master.ProcManager, killList []vo.SyncdIdent)  {
 	for _, l := range killList {
-		if err := m.Kill(l); err != nil {
+		if err := m.Kill(l.Group, l.Ident); err != nil {
 			ctx.InsertMsg(err, appctx.CustomContextMsg{
 				Code: msg.SYNC___MASTER_SYNC_ROCESS_KILL_FAILED,
 				Target: msg.SYNC_TAGET,
@@ -70,7 +71,7 @@ func MasterEntry(ctx *appctx.CustomContext, g *MasterEntryGlobal) {
 		g.dbMasterFetcher = master.NewDbFetcher()
 	})
 
-	list := g.dbMasterFetcher.DBListIdent(ctx)
+	list := g.dbMasterFetcher.ListSyncdIdent(ctx)
 	if ctx.IsErr() { return }
 
 	alive, down := masterCurrentProcList(g.procMasterManager, list)

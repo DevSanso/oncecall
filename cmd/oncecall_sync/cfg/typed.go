@@ -41,8 +41,7 @@ type SimplePlanConfig struct {
 			TriggerQuery string `toml:"trigger"`
 		} `toml:"self"`
 
-		//key : identifier
-		Other map[string]struct {
+		Read map[int]struct {
 			Query        []string `toml:"query"`
 			TriggerQuery string   `toml:"trigger"`
 		} `toml:"other"`
@@ -58,6 +57,7 @@ type SimplePlanConfig struct {
 		VmLang *string `toml:"vm_lang"`
 
 		Read []struct {
+			ReadGroup string          `toml:"group"`
 			ReadIdent string          `toml:"identifier"`
 			ReadPlan  ScriptQueryPlan `toml:"read_plan"`
 		} `toml:"read"`

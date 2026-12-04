@@ -12,7 +12,7 @@ type PlanState struct {
 	ctx context.Context
 
 	isInitSelf  atomic.Bool
-	isInitOther atomic.Bool
+	isInitRead atomic.Bool
 
 	vmGlobalMap *generic.SyncMap[string, any]
 	paramMap    *generic.SyncMap[int, [][]any]
@@ -27,7 +27,7 @@ func NewPlanState(ctx context.Context, planMetric metric.MetricExtension, planLo
 
 	return &PlanState{
 		ctx: ctx,
-		isInitOther: atomic.Bool{},
+		isInitRead: atomic.Bool{},
 		isInitSelf:  atomic.Bool{},
 		vmGlobalMap: generic.NewGenericSyncMap[string, any](),
 		paramMap : generic.NewGenericSyncMap[int, [][]any](),

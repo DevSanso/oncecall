@@ -42,7 +42,22 @@ type SharedState interface {
 	SharedStateManageCtl
 	SharedStatePlanCtl
 }
-type ThreadState int
+
+type SharedGroupCtlGetter interface {
+	 Get(group string) SharedState
+	GetContext() context.Context
+}
+
+type SharedGroupCtlSetter interface {
+	Create(group string)
+	Delete(group string)
+	io.Closer
+}
+
+type SharedGroupCtl interface {
+	SharedGroupCtlGetter
+	SharedGroupCtlSetter
+}
 
 type implSharedState struct {
 	ctx    context.Context
@@ -51,7 +66,17 @@ type implSharedState struct {
 	connPool *generic.SyncMap[string, types.ConnPoolCloser]
 }
 
-func NewSharedState(ctx context.Context) SharedState {
+func stateCheckDone(ctx context.Context) error {
+	var ret error = nil
+	select {
+	case <-ctx.Done():
+		ret = errgen.ErrG.NewError(nil, "shared context is done")
+	default:
+	}
+	return ret
+}
+
+func newSharedState(ctx context.Context) SharedState {
 	sctx, cancel := context.WithCancel(ctx)
 
 	return &implSharedState{
@@ -62,7 +87,7 @@ func NewSharedState(ctx context.Context) SharedState {
 }
 
 func (i *implSharedState) ExistsConnPool(ident string) (is bool) {
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return false
 	}
 
@@ -71,7 +96,7 @@ func (i *implSharedState) ExistsConnPool(ident string) (is bool) {
 }
 
 func (i *implSharedState) GetConnPool(ident string) (connPool types.ConnPool, err error) {
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return nil, errgen.ErrG.NewError(err, "already closed")
 	}
 
@@ -88,14 +113,14 @@ func (i *implSharedState) GetContext() context.Context {
 }
 
 func (i *implSharedState) GetVm(lang string) (vm.Vm, error) {
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return nil, errgen.ErrG.NewError(err, "already closed")
 	}
 	return lua.NewLuaVM(), nil
 }
 
 func (i *implSharedState) PopConnPool(ident string) {
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return
 	}
 	data, exists := i.connPool.LoadAndDelete(ident)
@@ -104,15 +129,6 @@ func (i *implSharedState) PopConnPool(ident string) {
 	}
 }
 
-func (i *implSharedState) checkDone() error {
-	var ret error = nil
-	select {
-	case <-i.ctx.Done():
-		ret = errgen.ErrG.NewError(nil, "shared context is done")
-	default:
-	}
-	return ret
-}
 
 func (i *implSharedState) PushConnPool(
 	ident string,
@@ -120,7 +136,7 @@ func (i *implSharedState) PushConnPool(
 	met metric.MetricExtension,
 	poolLog, genLog, connLog log.LoggerLogExtension[any]) error {
 
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return errgen.ErrG.NewError(err, "push failed")
 	}
 
@@ -137,7 +153,7 @@ func (i *implSharedState) PushConnPool(
 }
 
 func (i *implSharedState) Close() error {
-	if err := i.checkDone(); err != nil {
+	if err := stateCheckDone(i.ctx); err != nil {
 		return errgen.ErrG.NewError(err, "already closed")
 	}
 
@@ -146,6 +162,80 @@ func (i *implSharedState) Close() error {
 	i.connPool.Range(func(key string, value types.ConnPoolCloser) bool {
 		_ = value.Close()
 		i.connPool.Delete(key)
+		return true
+	})
+
+	return nil
+}
+
+type implGroupSharedState struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	group *generic.SyncMap[string, SharedState]
+}
+
+func NewGroupSharedState(ctx context.Context) SharedGroupCtl {
+	sctx, cancel := context.WithCancel(ctx)
+	
+	return &implGroupSharedState {
+		ctx : sctx,
+		cancel: cancel,
+		group: generic.NewGenericSyncMap[string, SharedState](),
+	}
+}
+
+func (s *implGroupSharedState) GetContext() context.Context {
+	return s.ctx
+}
+
+func (s *implGroupSharedState) Create(group string) {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return
+	}
+	
+	g, exists := s.group.Load(group)
+	if exists {
+		_ = g.Close()
+		s.group.Delete(group)
+	}
+
+	s.group.Store(group, newSharedState(s.ctx))
+}
+
+func (s *implGroupSharedState) Delete(group string) {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return
+	}
+	
+	g, exists := s.group.LoadAndDelete(group)
+	if exists {
+		_ = g.Close()
+	}
+}
+
+func (s *implGroupSharedState) Get(group string) SharedState {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return nil
+	}
+	
+	g, exists := s.group.Load(group)
+	if exists {
+		return g
+	}
+
+	return nil
+}
+
+func (s *implGroupSharedState) Close() error {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return errgen.ErrG.NewError(err, "already closed")
+	}
+
+	s.cancel()
+
+	s.group.Range(func(key string, value SharedState) bool {
+		_ = value.Close()
+		s.group.Delete(key)
 		return true
 	})
 

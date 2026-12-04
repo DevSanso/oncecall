@@ -119,16 +119,8 @@ func syncdBackground(self types.ConnPool, shared state.SharedStateManageCtl, pri
 	}*/
 }
 
-var (
-	gSyncShared   state.SharedState
-	gSyncPrivate  *syncd.PrivateState
-	gSyncFetcher  syncd.DbFetcher
-	gSyncProc     syncd.ProcSync
-	gInitSyncOnce sync.Once
-)
-
 type SyncdEntryGlobal struct {
-	shared   state.SharedState
+	sharedGroup   state.SharedGroupCtl
 	private  *syncd.PrivateState
 	fetcher  syncd.DbFetcher
 	proc     syncd.ProcSync
@@ -138,14 +130,14 @@ type SyncdEntryGlobal struct {
 }
 
 func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
-	gInitSyncOnce.Do(func() {
-		gSyncShared = state.NewSharedState(ctx)
-		gSyncPrivate = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Proc)
-		gSyncFetcher = syncd.NewDbFetcher()
-		gSyncProc = syncd.ProcSync{}
+	g.syncOnce.Do(func() {
+		g.sharedGroup = state.NewGroupSharedState(ctx)
+		g.private = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Proc)
+	    g.fetcher = syncd.NewDbFetcher()
+		g.proc = syncd.ProcSync{}
 	})
 
-	selfConnInfo := gSyncFetcher.Self(ctx)
+	selfConnInfo := g.fetcher.Self(ctx)
 	if ctx.IsErr() {
 		return
 	}

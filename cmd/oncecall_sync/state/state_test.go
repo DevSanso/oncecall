@@ -11,7 +11,7 @@ import (
 )
 
 func genTestState(c context.Context) SharedState {
-	return NewSharedState(appctx.WithStdContext(c))
+	return newSharedState(appctx.WithStdContext(c))
 }
 
 func TestCreateConn(t *testing.T) {
