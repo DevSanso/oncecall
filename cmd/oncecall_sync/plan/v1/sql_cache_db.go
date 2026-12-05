@@ -6,6 +6,7 @@ import (
 	"oncecall/connpool"
 	"oncecall/connpool/types"
 	"oncecall/define"
+	"oncecall/errgen"
 	"oncecall/extension/log"
 	"oncecall/extension/metric"
 	"strings"
@@ -96,7 +97,7 @@ func (p *sqlCacheMap) InsertPlanData(planIdx int, data [][]any) error {
 		Args:          data,
 		IsTransaction: true,
 	}); err != nil {
-		return err
+		return errgen.ErrG.NewError(err, "cache table create failed")
 	}
 
 	return nil
@@ -109,13 +110,13 @@ func (p *sqlCacheMap) Close() error {
 func (p *sqlCacheMap) TruncCacheTables() error {
 	for k, _ := range p.colLenMap {
 		err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
-			Query:         fmt.Sprintf("TRUNCATE TABLE IF EXISTS %d", k),
+			Query:         fmt.Sprintf("TRUNCATE TABLE plan%d", k),
 			Args:          nil,
 			IsTransaction: false,
 		})
 
 		if err != nil {
-			return err
+			return errgen.ErrG.NewError(err, "cache table trunc failed")
 		}
 	}
 
@@ -128,6 +129,8 @@ func (p *sqlCacheMap) Select(ctx context.Context, query string, isTran bool) ([]
 		Args:          nil,
 		IsTransaction: isTran,
 	})
-
-	return data, dataErr
+	if dataErr != nil {
+		return nil, errgen.ErrG.NewError(dataErr, "cache select failed")
+	}
+	return data, nil
 }

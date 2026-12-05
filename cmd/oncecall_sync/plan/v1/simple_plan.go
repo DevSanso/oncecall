@@ -8,6 +8,7 @@ import (
 	"oncecall/connpool/types"
 	conntype "oncecall/connpool/types"
 	"oncecall/errgen"
+	"oncecall/extension/metric"
 
 	"oncecall/extension/pool"
 	"oncecall/utils"
@@ -22,13 +23,14 @@ type SimplePlanV1 struct {
 	name string
 
 	initVal struct {
+		metricSet      metric.MetricSetExtension
 		sharedStateCtx context.Context
 		initFlag       atomic.Bool
 		once           sync.Once
 		useConf        cfg.PlanConfig
 		sqlFlag        bool
 
-		readConnPool         []conntype.ConnPool
+		readConnPool []conntype.ConnPool
 		//group,ident
 		readConnPoolIndexMap map[generic.Pair[string, string]]int
 
@@ -38,10 +40,11 @@ type SimplePlanV1 struct {
 }
 
 func (p *SimplePlanV1) Close() error {
+	p.initVal.metricSet.DeleteFromName(p.name)
 	return nil
 }
 
-func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) error {
+func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -55,7 +58,8 @@ func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) 
 
 	p.initVal.once.Do(func() {
 		p.initVal.readConnPoolIndexMap = make(map[generic.Pair[string, string]]int, len(conf.Plans.Read))
-		
+		p.initVal.metricSet = met
+
 		for idx := range conf.Plans.Read {
 			ident := conf.Plans.Read[idx].ReadIdent
 			group := conf.Plans.Read[idx].ReadGroup
@@ -64,7 +68,7 @@ func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) 
 				err = errgen.ErrG.NewError(nil, "not exists group %s", group)
 				return
 			}
-			
+
 			readP, pErr := shared.GetConnPool(ident)
 			if pErr != nil {
 				err = errgen.ErrG.NewError(nil, "not find pool %s", ident)
@@ -76,7 +80,7 @@ func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) 
 			}
 
 			p.initVal.readConnPool = append(p.initVal.readConnPool, readP)
-			p.initVal.readConnPoolIndexMap[generic.Pair[string, string]{First :group, Second: ident}] = len(p.initVal.readConnPool) - 1
+			p.initVal.readConnPoolIndexMap[generic.Pair[string, string]{First: group, Second: ident}] = len(p.initVal.readConnPool) - 1
 		}
 
 		if conf.Plans.Sync.Bind != nil && conf.Plans.Sync.Bind.SQL != nil {
@@ -88,13 +92,13 @@ func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, pConf cfg.PlanConfig) 
 			err = errgen.ErrG.NewError(nil, "not exists sync group %s", config.SyncGroup)
 			return
 		}
-		
+
 		syncP, syncErr := shared.GetConnPool(config.SyncIdent)
 		if syncErr != nil {
 			err = errgen.ErrG.NewError(nil, "not find sync pool %s", syncErr)
 			return
 		}
-		
+
 		p.initVal.sharedStateCtx = s.GetContext()
 		p.initVal.syncPool = syncP
 		p.initVal.useConf = pConf
@@ -160,7 +164,7 @@ func (p *SimplePlanV1) initRead(planState *PlanState) error {
 		group := p.initVal.useConf.Simple.Plans.Read[k].ReadGroup
 		ident := p.initVal.useConf.Simple.Plans.Read[k].ReadIdent
 		pIdx, ok := p.initVal.readConnPoolIndexMap[generic.Pair[string, string]{First: group, Second: ident}]
-		
+
 		if !ok {
 			return errgen.ErrG.NewError(nil, "not exists db[%s:%s], idx[%d]", group, ident, k)
 		}
@@ -295,7 +299,10 @@ func (p *SimplePlanV1) subRun(planState *PlanState, fnName string, fn func(*Plan
 	case <-sharedDoneChan:
 		ret = errgen.ErrG.NewError(nil, "shared state timeout context, fn:%s", fnName)
 	default:
+
+		old := time.Now()
 		ret = fn(planState)
+		p.initVal.metricSet.Assignment(p.name, fnName+".epel", float64(time.Now().Sub(old).Milliseconds())/1000.0)
 	}
 
 	return ret
@@ -306,21 +313,27 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
 	defer planState.paramMap.Clear()
+	defer func() {
+		truncErr := planState.sqlDB.TruncCacheTables()
+		if truncErr != nil {
+			panic(truncErr)
+		}
+	}()
 
 	if err := p.subRun(planState, "init.self", p.initSelf); err != nil {
-		return errgen.ErrG.NewError(err, "")
+		return err
 	}
 
-	if err := p.subRun(planState, "init.other", p.initRead); err != nil {
-		return errgen.ErrG.NewError(err, "")
+	if err := p.subRun(planState, "init.read", p.initRead); err != nil {
+		return err
 	}
 
-	if err := p.subRun(planState, "init.read", p.readRun); err != nil {
-		return errgen.ErrG.NewError(err, "")
+	if err := p.subRun(planState, "read", p.readRun); err != nil {
+		return err
 	}
 
-	if err := p.subRun(planState, "init.sync", p.syncRun); err != nil {
-		return errgen.ErrG.NewError(err, "")
+	if err := p.subRun(planState, "sync", p.syncRun); err != nil {
+		return err
 	}
 
 	return nil

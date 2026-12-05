@@ -16,10 +16,9 @@ type ScriptQueryPlan struct {
 		Prev bool `toml:"prev"`
 
 		SQL *struct {
-			Query string `toml:"query"`
-			IsTransaction bool `toml:"is_tran"`
+			Query         string `toml:"query"`
+			IsTransaction bool   `toml:"is_tran"`
 		} `toml:"sql"`
-
 	} `toml:"bind"`
 
 	Tran  bool   `toml:"is_tran"`
@@ -44,7 +43,7 @@ type SimplePlanConfig struct {
 		Read map[int]struct {
 			Query        []string `toml:"query"`
 			TriggerQuery string   `toml:"trigger"`
-		} `toml:"other"`
+		} `toml:"read"`
 	} `toml:"init"`
 
 	Option *struct {
@@ -66,14 +65,14 @@ type SimplePlanConfig struct {
 }
 
 type PlanConfig struct {
-	Type string `toml:"p_type"`
+	Type   string            `toml:"p_type"`
 	Simple *SimplePlanConfig `toml:"simple"`
 }
 
 type ProcessConfig struct {
-	Version  int        `toml:"version"`
+	Version  int `toml:"version"`
 	ManageDB struct {
-		Ping     string `toml:"ping"`
+		Ping     string     `toml:"ping"`
 		ConnInfo ConnConfig `toml:"conn_info"`
 	} `toml:"manage"`
 
@@ -119,9 +118,12 @@ type ProcessConfig struct {
 var (
 	DefaultProcessConfig = ProcessConfig{
 		Version: 1,
-		ManageDB: struct{Ping string `toml:"ping"` ; ConnInfo ConnConfig `toml:"conn_info"`}{
-			Ping : "SELECT 1",
-			ConnInfo : ConnConfig{
+		ManageDB: struct {
+			Ping     string     `toml:"ping"`
+			ConnInfo ConnConfig `toml:"conn_info"`
+		}{
+			Ping: "SELECT 1",
+			ConnInfo: ConnConfig{
 				Name:     "postgres",
 				Id:       "postgres",
 				Password: "postgres",

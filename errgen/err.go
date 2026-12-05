@@ -9,7 +9,7 @@ import (
 type FnPcError struct {
 	funcName    string
 	fileAndLine string
-	pkgName    string
+	pkgName     string
 	message     string
 	realErr     error
 }
@@ -24,8 +24,10 @@ func (w *FnPcError) Pos() string {
 
 func (w *FnPcError) FirstCall() (pos string, msg string, realErr error) {
 	var cur error = w.realErr
-	if cur == nil { return w.LastCall() }
-	
+	if cur == nil {
+		return w.LastCall()
+	}
+
 	var temp *FnPcError
 	for errors.As(cur, &temp) {
 		if temp.realErr != nil {
@@ -42,25 +44,25 @@ func (w *FnPcError) FirstCall() (pos string, msg string, realErr error) {
 }
 
 func (w *FnPcError) LastCall() (pos string, msg string, realErr error) {
-	_,_, firstCallErr := w.FirstCall()
+	_, _, firstCallErr := w.FirstCall()
 	return w.Pos(), w.message, firstCallErr
 }
 
 func (w *FnPcError) Error() string {
 	var builder strings.Builder
-	var realErrMsg = ""
+	var realErr = ""
 	var stacksize = 1
 	var cur error = w.realErr
 
-	builder.WriteString(fmt.Sprintf("[pkg:%s,fn:%s,file:%s]", w.pkgName,w.funcName, w.fileAndLine))
-	
+	builder.WriteString(fmt.Sprintf("[pkg:%s,fn:%s,file:%s]", w.pkgName, w.funcName, w.fileAndLine))
+
 	if cur == nil {
 		if w.realErr != nil {
-		realErrMsg = w.realErr.Error()
+			realErr = w.realErr.Error()
 		} else {
-			realErrMsg = "<empty>"
+			realErr = "<empty>"
 		}
-		builder.WriteString(fmt.Sprintf("\n(stack:1, catch:%s, msg:%s)", realErrMsg, w.message))
+		builder.WriteString(fmt.Sprintf("\n(stack:1, catch:%s, msg:%s)", realErr, w.message))
 	} else {
 		var temp *FnPcError
 		for errors.As(cur, &temp) {
@@ -74,20 +76,23 @@ func (w *FnPcError) Error() string {
 		}
 
 		if temp != nil {
+			var realErrMsg = ""
+
 			if temp.realErr != nil {
-				realErrMsg = temp.realErr.Error()
+				realErr = temp.realErr.Error()
 			} else {
-				realErrMsg = "<empty>"
+				realErr = "<empty>"
 			}
-			
-			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch(file:%s,fn:%s,catch:%s), msg:%s)", stacksize, temp.fileAndLine, temp.funcName, realErrMsg, w.message))
+			realErrMsg = temp.message
+
+			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch(file:%s,fn:%s,catch:%s, msg:%s), msg:%s)", stacksize, temp.fileAndLine, temp.funcName, realErr, realErrMsg, w.message))
 		} else {
 			if w.realErr != nil {
-				realErrMsg = w.realErr.Error()
+				realErr = w.realErr.Error()
 			} else {
-				realErrMsg = "<empty>"
+				realErr = "<empty>"
 			}
-			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch:%s, msg:%s)", stacksize, realErrMsg, w.message))
+			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch:%s, msg:%s)", stacksize, realErr, w.message))
 		}
 	}
 
