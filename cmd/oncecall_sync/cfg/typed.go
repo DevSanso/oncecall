@@ -46,15 +46,7 @@ type SimplePlanConfig struct {
 		} `toml:"read"`
 	} `toml:"init"`
 
-	Option *struct {
-		PlanRowBufCap      int `toml:"plan_buf_cap"`
-		PlanColsBufAlloc   int `toml:"plan_cols_buf_alloc"`
-		PlanRowBufIdleTime int `toml:"plan_buf_idle_time_sec"`
-	} `toml:"option"`
-
 	Plans struct {
-		VmLang *string `toml:"vm_lang"`
-
 		Read []struct {
 			ReadGroup string          `toml:"group"`
 			ReadIdent string          `toml:"identifier"`
@@ -64,9 +56,38 @@ type SimplePlanConfig struct {
 	} `toml:"plan"`
 }
 
+type GroupPlanConfig struct {
+	Interval struct {
+		Sec int `toml:"sec"`
+	} `toml:"interval"`
+
+	IsSerial bool `toml:"is_serial"`
+	Group string `toml:"group"`
+
+	Init *struct {
+		Self []struct {
+			Query        string `toml:"query"`
+			TriggerQuery string `toml:"trigger"`
+		} `toml:"self"`
+
+		Group []struct {
+			Query        string `toml:"query"`
+			TriggerQuery string   `toml:"trigger"`
+		} `toml:"group"`
+	} `toml:"init"`
+
+	Plans struct {
+		Read []struct {
+			ReadPlan  ScriptQueryPlan `toml:"read_plan"`
+		} `toml:"read"`
+		Sync ScriptQueryPlan `toml:"sync"`
+	} `toml:"plan"`
+}
+
 type PlanConfig struct {
 	Type   string            `toml:"p_type"`
 	Simple *SimplePlanConfig `toml:"simple"`
+	Group  *GroupPlanConfig  `toml:"group"`
 }
 
 type ProcessConfig struct {

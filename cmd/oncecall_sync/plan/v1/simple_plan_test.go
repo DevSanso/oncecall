@@ -34,14 +34,13 @@ func TestSimplePlanOnlySync(t *testing.T) {
 				Sec int `toml:"sec"`
 			}{Sec: 1},
 			Plans: struct {
-				VmLang *string `toml:"vm_lang"`
-				Read   []struct {
+				Read []struct {
 					ReadGroup string              `toml:"group"`
 					ReadIdent string              `toml:"identifier"`
 					ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
 				Sync cfg.ScriptQueryPlan `toml:"sync"`
-			}{VmLang: nil, Read: []struct {
+			}{Read: []struct {
 				ReadGroup string              `toml:"group"`
 				ReadIdent string              `toml:"identifier"`
 				ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
@@ -120,14 +119,13 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 				Sec int `toml:"sec"`
 			}{Sec: 1},
 			Plans: struct {
-				VmLang *string `toml:"vm_lang"`
-				Read   []struct {
+				Read []struct {
 					ReadGroup string              `toml:"group"`
 					ReadIdent string              `toml:"identifier"`
 					ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
 				Sync cfg.ScriptQueryPlan `toml:"sync"`
-			}{VmLang: nil, Read: []struct {
+			}{Read: []struct {
 				ReadGroup string              `toml:"group"`
 				ReadIdent string              `toml:"identifier"`
 				ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
@@ -252,8 +250,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 			},
 
 			Plans: struct {
-				VmLang *string "toml:\"vm_lang\""
-				Read   []struct {
+				Read []struct {
 					ReadGroup string              "toml:\"group\""
 					ReadIdent string              "toml:\"identifier\""
 					ReadPlan  cfg.ScriptQueryPlan "toml:\"read_plan\""
@@ -360,7 +357,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 		t.Fatalf("eq %d != %d\n", data[0][0], int32(2))
 	}
 
-	data, selectErr := planS.sqlDB.Select(context.Background(), `SELECT p0.c + p1.c 
+	data, selectErr := planS.sqlDB.Select(SimplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
     	FROM (select count(*) as c from plan0) p0, (select count(*) as c from plan1) p1`, false)
 	if selectErr != nil {
 		t.Fatal(selectErr.Error())

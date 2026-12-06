@@ -17,6 +17,11 @@ type PlanState struct {
 	vmGlobalMap *generic.SyncMap[string, any]
 	paramMap    *generic.SyncMap[int, [][]any]
 	sqlDB       sqlCacheMap
+
+	group struct {
+		groupParamMap    *generic.SyncMap[generic.Pair[string,string], [][]any]
+		sqlDB       sqlCacheMap
+	}
 }
 
 func NewPlanState(ctx context.Context, planMetric metric.MetricExtension, planLogger log.LoggerLogExtension[any]) (*PlanState, error) {

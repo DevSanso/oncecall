@@ -114,7 +114,7 @@ func TestStdSqlConnSelect(t *testing.T) {
 		t.Fatalf("INSERT failed: %v", err)
 	}
 
-	rows, names,_, err := conn.RunQuery(ctx, &types.QueryArgs{
+	rows, names, _, err := conn.RunQuery(ctx, &types.QueryArgs{
 		Query: fmt.Sprintf(`
 			SELECT id, name, score
 			FROM %s
@@ -249,7 +249,7 @@ func TestStdSqlConnDelete(t *testing.T) {
 		t.Fatalf("DELETE failed: %v", err)
 	}
 
-	rows, _,_, err := conn.RunQuery(ctx, &types.QueryArgs{
+	rows, _, _, err := conn.RunQuery(ctx, &types.QueryArgs{
 		Query: fmt.Sprintf(`
 			SELECT id FROM %s
 		`, testTable),
@@ -260,5 +260,41 @@ func TestStdSqlConnDelete(t *testing.T) {
 
 	if len(rows) != 0 {
 		t.Errorf("expected 0 rows after DELETE, got %d", len(rows))
+	}
+}
+
+func TestStdSqlDuckDB(t *testing.T) {
+	g, err := NewStdGenerator(types.ConnConfig{
+		DBType: "duckdb",
+		Name:   ":memory:",
+	}, &log.NoLogLoggerExtension{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, cErr := g.Gen(context.Background(), &log.NoLogLoggerExtension{})
+	if cErr != nil {
+		t.Fatal(cErr)
+	}
+	eErr := conn.RunExecute(context.Background(), &types.ExecArgs{
+		Query:         "create schema testing; use testing; create table a(a int); insert into a values(1)",
+		IsTransaction: true,
+	})
+	if eErr != nil {
+		t.Fatal(eErr)
+	}
+
+	data, _, _, sErr := conn.RunQuery(context.Background(), &types.QueryArgs{
+		Query: "use testing; select 1",
+	})
+	if sErr != nil {
+		t.Fatal(sErr)
+	}
+
+	if len(data) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(data))
+	}
+
+	if data[0][0] != int32(1) {
+		t.Errorf("expected 1, got %d", data[0][0])
 	}
 }

@@ -17,6 +17,7 @@ import (
 type SharedStateCommonCtl interface {
 	GetContext() context.Context
 	GetConnPool(ident string) (connPool types.ConnPool, err error)
+	GetConnPoolList() (connPoolList map[string]types.ConnPool, err error)
 }
 
 type SharedStateManageCtl interface {
@@ -44,7 +45,7 @@ type SharedState interface {
 }
 
 type SharedGroupCtlGetter interface {
-	 Get(group string) SharedState
+	Get(group string) SharedState
 	GetContext() context.Context
 }
 
@@ -108,6 +109,19 @@ func (i *implSharedState) GetConnPool(ident string) (connPool types.ConnPool, er
 	return conn, nil
 }
 
+func (i *implSharedState) GetConnPoolList() (connPoolList map[string]types.ConnPool, err error) {
+	if err := stateCheckDone(i.ctx); err != nil {
+		return nil, errgen.ErrG.NewError(err, "already closed")
+	}
+	capture := make(map[string]types.ConnPool, 10)
+	i.connPool.Range(func(key string, value types.ConnPoolCloser) bool {
+		capture[key] = value
+		return true
+	})
+
+	return capture, nil
+}
+
 func (i *implSharedState) GetContext() context.Context {
 	return i.ctx
 }
@@ -128,7 +142,6 @@ func (i *implSharedState) PopConnPool(ident string) {
 		_ = data.Close()
 	}
 }
-
 
 func (i *implSharedState) PushConnPool(
 	ident string,
@@ -171,16 +184,16 @@ func (i *implSharedState) Close() error {
 type implGroupSharedState struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	group *generic.SyncMap[string, SharedState]
+	group  *generic.SyncMap[string, SharedState]
 }
 
 func NewGroupSharedState(ctx context.Context) SharedGroupCtl {
 	sctx, cancel := context.WithCancel(ctx)
-	
-	return &implGroupSharedState {
-		ctx : sctx,
+
+	return &implGroupSharedState{
+		ctx:    sctx,
 		cancel: cancel,
-		group: generic.NewGenericSyncMap[string, SharedState](),
+		group:  generic.NewGenericSyncMap[string, SharedState](),
 	}
 }
 
@@ -192,7 +205,7 @@ func (s *implGroupSharedState) Create(group string) {
 	if err := stateCheckDone(s.ctx); err != nil {
 		return
 	}
-	
+
 	g, exists := s.group.Load(group)
 	if exists {
 		_ = g.Close()
@@ -206,7 +219,7 @@ func (s *implGroupSharedState) Delete(group string) {
 	if err := stateCheckDone(s.ctx); err != nil {
 		return
 	}
-	
+
 	g, exists := s.group.LoadAndDelete(group)
 	if exists {
 		_ = g.Close()
@@ -217,7 +230,7 @@ func (s *implGroupSharedState) Get(group string) SharedState {
 	if err := stateCheckDone(s.ctx); err != nil {
 		return nil
 	}
-	
+
 	g, exists := s.group.Load(group)
 	if exists {
 		return g

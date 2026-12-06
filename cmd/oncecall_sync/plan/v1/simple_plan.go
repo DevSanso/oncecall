@@ -19,6 +19,8 @@ import (
 	"time"
 )
 
+const SimplePlanDefaultSchema = "simple_default"
+
 type SimplePlanV1 struct {
 	name string
 
@@ -205,7 +207,7 @@ func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg
 	}
 
 	if qPlan.Bind.SQL != nil {
-		return planState.sqlDB.Select(planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
+		return planState.sqlDB.Select(SimplePlanDefaultSchema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
 	} else if qPlan.Bind.Vm != nil {
 		vmData, vmErr := p.initVal.vmPool.Use(func(data generic.NoImplCloser[vm.Vm]) ([][]any, error) {
 			return data.Val.Do(planState.vmGlobalMap, qPlan.Bind.Vm.Script, planState.paramMap)
@@ -260,11 +262,11 @@ func (p *SimplePlanV1) readRun(planState *PlanState) error {
 		}
 
 		if p.initVal.sqlFlag {
-			if err = planState.sqlDB.CreateCacheTable(readIdx, names, colType); err != nil {
+			if err = planState.sqlDB.CreateCacheTable(SimplePlanDefaultSchema, readIdx, names, colType); err != nil {
 				return err
 			}
 
-			if err = planState.sqlDB.InsertPlanData(readIdx, data); err != nil {
+			if err = planState.sqlDB.InsertPlanData(SimplePlanDefaultSchema, readIdx, data); err != nil {
 				return err
 			}
 		}
@@ -314,7 +316,7 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 	}
 	defer planState.paramMap.Clear()
 	defer func() {
-		truncErr := planState.sqlDB.TruncCacheTables()
+		truncErr := planState.sqlDB.TruncCacheTables(SimplePlanDefaultSchema)
 		if truncErr != nil {
 			panic(truncErr)
 		}

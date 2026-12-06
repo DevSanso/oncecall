@@ -26,7 +26,7 @@ func newSQLCacheMap(ctx context.Context, metricExt metric.MetricExtension, planL
 	return sqlCacheMap{dbConn, make(map[int]int, 3)}, nil
 }
 
-func (p *sqlCacheMap) CreateCacheTable(planIdx int, names []string, colTy []types.ConnPoolColType) error {
+func (p *sqlCacheMap) CreateCacheTable(schema string, planIdx int, names []string, colTy []types.ConnPoolColType) error {
 	buf := strings.Builder{}
 	typeName := ""
 
@@ -60,7 +60,7 @@ func (p *sqlCacheMap) CreateCacheTable(planIdx int, names []string, colTy []type
 		}
 	}
 
-	createSql := fmt.Sprintf("CREATE TABLE IF NOT EXISTS plan%d ( %s )", planIdx, buf.String())
+	createSql := fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s; CREATE TABLE IF NOT EXISTS plan%d ( %s )", schema, planIdx, buf.String())
 
 	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         createSql,
@@ -73,7 +73,7 @@ func (p *sqlCacheMap) CreateCacheTable(planIdx int, names []string, colTy []type
 	return nil
 }
 
-func (p *sqlCacheMap) InsertPlanData(planIdx int, data [][]any) error {
+func (p *sqlCacheMap) InsertPlanData(schema string, planIdx int, data [][]any) error {
 	if len(data) <= 0 {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (p *sqlCacheMap) InsertPlanData(planIdx int, data [][]any) error {
 		}
 	}
 
-	insertSQL := fmt.Sprintf("INSERT INTO plan%d values(%s)", planIdx, buf.String())
+	insertSQL := fmt.Sprintf("USE %s;INSERT INTO plan%d values(%s)", schema, planIdx, buf.String())
 	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         insertSQL,
 		Args:          data,
@@ -107,10 +107,10 @@ func (p *sqlCacheMap) Close() error {
 	return p.sqlDB.Close()
 }
 
-func (p *sqlCacheMap) TruncCacheTables() error {
+func (p *sqlCacheMap) TruncCacheTables(schema string) error {
 	for k, _ := range p.colLenMap {
 		err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
-			Query:         fmt.Sprintf("TRUNCATE TABLE plan%d", k),
+			Query:         fmt.Sprintf("USE %s;TRUNCATE TABLE plan%d", schema, k),
 			Args:          nil,
 			IsTransaction: false,
 		})
@@ -123,9 +123,9 @@ func (p *sqlCacheMap) TruncCacheTables() error {
 	return nil
 }
 
-func (p *sqlCacheMap) Select(ctx context.Context, query string, isTran bool) ([][]any, error) {
+func (p *sqlCacheMap) Select(schema string, ctx context.Context, query string, isTran bool) ([][]any, error) {
 	data, _, _, dataErr := p.sqlDB.RunQuery(ctx, &types.QueryArgs{
-		Query:         query,
+		Query:         fmt.Sprintf("USE %s; %s", schema, query),
 		Args:          nil,
 		IsTransaction: isTran,
 	})
