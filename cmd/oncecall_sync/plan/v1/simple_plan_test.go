@@ -29,6 +29,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	config.SyncIdent = "test1"
 
 	planCfg := cfg.PlanConfig{
+		Type: string(PlanTypeSimple),
 		Simple: &cfg.SimplePlanConfig{
 			Interval: struct {
 				Sec int `toml:"sec"`
@@ -53,7 +54,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	}
 
 	testPlan := SimplePlanV1{}
-	if err := testPlan.Init(g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -114,6 +115,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	config.SyncIdent = "test1"
 
 	planCfg := cfg.PlanConfig{
+		Type: string(PlanTypeSimple),
 		Simple: &cfg.SimplePlanConfig{
 			Interval: struct {
 				Sec int `toml:"sec"`
@@ -138,7 +140,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	}
 
 	testPlan := SimplePlanV1{}
-	if err := testPlan.Init(g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -198,6 +200,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 	config.SyncIdent = "test1"
 
 	planCfg := cfg.PlanConfig{
+		Type: string(PlanTypeSimple),
 		Simple: &cfg.SimplePlanConfig{
 			Interval: struct {
 				Sec int "toml:\"sec\""
@@ -323,7 +326,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 	testPlan := SimplePlanV1{}
 	met := &metric.SimpleMetricExtension{}
-	if err := testPlan.Init(g, met, planCfg); err != nil {
+	if err := testPlan.Init("", g, met, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 

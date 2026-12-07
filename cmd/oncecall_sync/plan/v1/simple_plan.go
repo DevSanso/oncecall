@@ -46,14 +46,14 @@ func (p *SimplePlanV1) Close() error {
 	return nil
 }
 
-func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
+func (p *SimplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
 	var err error = nil
 
 	if pConf.Simple == nil {
-		return errgen.ErrG.NewError(nil, "Simple Plan Config is nil")
+		return errgen.ErrG.NewCriticalError(nil, "Simple Plan Config is nil")
 	}
 
 	conf := pConf.Simple
@@ -61,6 +61,7 @@ func (p *SimplePlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetEx
 	p.initVal.once.Do(func() {
 		p.initVal.readConnPoolIndexMap = make(map[generic.Pair[string, string]]int, len(conf.Plans.Read))
 		p.initVal.metricSet = met
+		p.name = name
 
 		for idx := range conf.Plans.Read {
 			ident := conf.Plans.Read[idx].ReadIdent
@@ -310,6 +311,10 @@ func (p *SimplePlanV1) subRun(planState *PlanState, fnName string, fn func(*Plan
 	return ret
 }
 func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
+	if p.initVal.useConf.Type != string(PlanTypeSimple) && p.initVal.useConf.Simple == nil {
+		return errgen.ErrG.NewCriticalError(nil, "simplePlan(name:%s) not init", p.name)
+	}
+
 	if isWait {
 		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)

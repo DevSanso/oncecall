@@ -44,7 +44,7 @@ func (p *GroupPlanV1) Close() error {
 	return nil
 }
 
-func (p *GroupPlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
+func (p *GroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -58,6 +58,7 @@ func (p *GroupPlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetExt
 
 	p.initVal.once.Do(func() {
 		p.initVal.metricSet = met
+		p.name = name
 
 		for idx := range conf.Plans.Read {
 			if conf.Plans.Read[idx].ReadPlan.Bind == nil {
@@ -101,17 +102,17 @@ func (p *GroupPlanV1) Init(s state.SharedGroupCtlGetter, met metric.MetricSetExt
 	return err
 }
 
-func (p *GroupPlanV1) initSelf(planState *PlanState) error {
+func (p *GroupPlanV1) initSelf(_ string, planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitSelf.Load() {
 		return nil
 	}
 
-	if p.initVal.useConf.Simple.Init == nil || p.initVal.useConf.Simple.Init.Self == nil {
+	if p.initVal.useConf.Group.Init == nil || p.initVal.useConf.Group.Init.Self == nil {
 		return nil
 	}
 
-	for _, initQuery := range p.initVal.useConf.Simple.Init.Self {
+	for _, initQuery := range p.initVal.useConf.Group.Init.Self {
 		data, _, _, triggerErr := p.initVal.syncPool.RunQuery(ctx, &conntype.QueryArgs{
 			Query:         initQuery.TriggerQuery,
 			Args:          nil,
@@ -139,7 +140,7 @@ func (p *GroupPlanV1) initSelf(planState *PlanState) error {
 	return nil
 }
 
-func (p *GroupPlanV1) subSyncRun(planState *PlanState, fnName string, fn func(*PlanState) error) error {
+func (p *GroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName string, fn func(string, *PlanState) error) error {
 	doneChan := planState.ctx.Done()
 	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
@@ -153,7 +154,7 @@ func (p *GroupPlanV1) subSyncRun(planState *PlanState, fnName string, fn func(*P
 	default:
 
 		old := time.Now()
-		ret = fn(planState)
+		ret = fn(gIdent, planState)
 		p.initVal.metricSet.Assignment(p.name, fnName+".epel", float64(time.Now().Sub(old).Milliseconds())/1000.0)
 	}
 
@@ -161,11 +162,11 @@ func (p *GroupPlanV1) subSyncRun(planState *PlanState, fnName string, fn func(*P
 }
 
 func (p *GroupPlanV1) subReadRun(
-	ident string,
+	gIdent string,
 	groupReadConn conntype.ConnPool,
 	planState *PlanState,
 	fnName string,
-	fn func(conntype.ConnPool, *PlanState) error) error {
+	fn func(string, conntype.ConnPool, *PlanState) error) error {
 	doneChan := planState.ctx.Done()
 	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
@@ -179,18 +180,18 @@ func (p *GroupPlanV1) subReadRun(
 	default:
 
 		old := time.Now()
-		ret = fn(groupReadConn, planState)
+		ret = fn(gIdent, groupReadConn, planState)
 
 		p.initVal.metricSet.Assignment(
 			p.name,
-			strings.Join([]string{p.initVal.useConf.Group.Group, ident, fnName, "epel"}, "."),
+			strings.Join([]string{gIdent, fnName, "epel"}, "."),
 			float64(time.Now().Sub(old).Milliseconds())/1000.0)
 	}
 
 	return ret
 }
 
-func (p *GroupPlanV1) initGroupConn(c conntype.ConnPool, ps *PlanState) error {
+func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
 	conf := p.initVal.useConf.Group
 
 	for _, val := range conf.Init.Group {
@@ -219,16 +220,169 @@ func (p *GroupPlanV1) initGroupConn(c conntype.ConnPool, ps *PlanState) error {
 
 	return nil
 }
+func (p *GroupPlanV1) makeSchema(group string, ident string) string {
+	return strings.Join([]string{group, ident}, "_")
+}
+func (p *GroupPlanV1) runBind(schema string, oldData [][]any, planState *PlanState, qPlan *cfg.ScriptQueryPlan) ([][]any, error) {
+	if qPlan.Bind == nil {
+		return nil, nil
+	}
 
-func (p *GroupPlanV1) subConnRun(ident string, groupReadConn conntype.ConnPool, planState *PlanState) error {
-	if err := p.subReadRun(ident, groupReadConn, planState, "init.groupConn", p.initGroupConn); err != nil {
+	if qPlan.Bind.SQL != nil {
+		return planState.sqlDB.Select(schema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
+	} else if qPlan.Bind.Vm != nil {
+		pMap, exists := planState.groupParamMap.Load(schema)
+		if !exists {
+			p.initVal.planLog.Debug("ParamMap not exists %s", schema)
+		}
+		vmData, vmErr := p.initVal.vmPool.Use(func(data generic.NoImplCloser[vm.Vm]) ([][]any, error) {
+			return data.Val.Do(planState.vmGlobalMap, qPlan.Bind.Vm.Script, pMap)
+		})
+		return vmData, vmErr
+	} else if qPlan.Bind.Prev {
+		return oldData, nil
+	}
+
+	return nil, nil
+}
+
+func (p *GroupPlanV1) readSubGroupRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+	var data [][]any = nil
+	var names []string = nil
+	var colType []conntype.ConnPoolColType = nil
+	var err error = nil
+	var conf = p.initVal.useConf.Group
+
+	if conf.Plans.Read == nil {
+		return nil
+	}
+
+	for readIdx, readPlan := range conf.Plans.Read {
+		if readPlan.ReadPlan.Bind == nil {
+			data, names, colType, err = groupReadConn.RunQuery(planState.ctx, &conntype.QueryArgs{
+				Query:         readPlan.ReadPlan.Query,
+				Args:          nil,
+				IsTransaction: readPlan.ReadPlan.Tran,
+			})
+		} else {
+			var useData [][]any
+			var useErr error
+
+			useData, useErr = p.runBind(gIdent, data, planState, &readPlan.ReadPlan)
+
+			if useErr != nil {
+				return useErr
+			}
+
+			data, names, colType, err = groupReadConn.RunQuery(planState.ctx, &conntype.QueryArgs{
+				Query:         readPlan.ReadPlan.Query,
+				Args:          useData[0],
+				IsTransaction: readPlan.ReadPlan.Tran,
+			})
+		}
+
+		if err != nil {
+			return err
+		}
+
+		if p.initVal.sqlFlag {
+			if err = planState.sqlDB.CreateCacheTable(gIdent, readIdx, names, colType); err != nil {
+				return err
+			}
+
+			if err = planState.sqlDB.InsertPlanData(gIdent, readIdx, data); err != nil {
+				return err
+			}
+		}
+		if pMap, exists := planState.groupParamMap.Load(gIdent); exists {
+			pMap.Store(readIdx, data)
+		} else {
+			pMap = generic.NewGenericSyncMap[int, [][]any]()
+			pMap.Store(readIdx, data)
+			planState.groupParamMap.Store(gIdent, pMap)
+		}
+	}
+
+	return err
+}
+
+func (p *GroupPlanV1) runSubSync(gIdent string, planState *PlanState) error {
+	data, err := p.runBind(gIdent, nil, planState, &p.initVal.useConf.Group.Plans.Sync)
+	if err != nil {
+		return err
+	}
+
+	return p.initVal.syncPool.RunExecute(planState.ctx, &conntype.ExecArgs{
+		Query:         p.initVal.useConf.Group.Plans.Sync.Query,
+		Args:          data,
+		IsTransaction: p.initVal.useConf.Group.Plans.Sync.Tran,
+	})
+}
+
+func (p *GroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+	if err := p.subReadRun(gIdent, groupReadConn, planState, "init.groupConn", p.initGroupConn); err != nil {
+		return err
+	}
+
+	if err := p.subReadRun(gIdent, groupReadConn, planState, "read.groupConn", p.readSubGroupRun); err != nil {
+		return err
+	}
+
+	if err := p.subSyncRun(gIdent, planState, "sync.self", p.runSubSync); err != nil {
 		return err
 	}
 
 	return nil
 }
 
+func (p *GroupPlanV1) syncConnData(connL map[string]conntype.ConnPool, ps *PlanState) error {
+	for ident, conn := range connL {
+		gIdent := p.makeSchema(p.initVal.useConf.Group.Group, ident)
+
+		if err := p.subConnRun(gIdent, conn, ps); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *GroupPlanV1) asyncConnData(connL map[string]conntype.ConnPool, ps *PlanState) error {
+	wg := sync.WaitGroup{}
+	catchErrCnt := atomic.Int32{}
+	totalCnt := atomic.Int32{}
+
+	for ident, conn := range connL {
+		gIdent := p.makeSchema(p.initVal.useConf.Group.Group, ident)
+		wg.Go(func() {
+			totalCnt.Add(1)
+
+			if err := p.subConnRun(gIdent, conn, ps); err != nil {
+				catchErrCnt.Add(1)
+				p.initVal.planLog.Error("%s", err.Error())
+				return
+			}
+			if err := p.subSyncRun(gIdent, ps, "sync.self", p.runSubSync); err != nil {
+				catchErrCnt.Add(1)
+				p.initVal.planLog.Error("%s", err.Error())
+				return
+			}
+		})
+	}
+	wg.Wait()
+
+	if catchErrCnt.Load() > 0 {
+		return errgen.ErrG.NewError(nil, "groupPlan:(name:%s, group:%s), total:%d ,errCnt:%d",
+			p.name, p.initVal.useConf.Group.Group, totalCnt.Load(), catchErrCnt.Load())
+	}
+
+	return nil
+}
+
 func (p *GroupPlanV1) Run(planState *PlanState, isWait bool) error {
+	if p.initVal.useConf.Type != string(PlanTypeGroup) && p.initVal.useConf.Group == nil {
+		return errgen.ErrG.NewError(nil, "not setting group config")
+	}
+
 	if isWait {
 		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)
@@ -238,16 +392,20 @@ func (p *GroupPlanV1) Run(planState *PlanState, isWait bool) error {
 
 	}()
 
-	if err := p.subSyncRun(planState, "init.self", p.initSelf); err != nil {
+	if err := p.subSyncRun("<empty>", planState, "init.self", p.initSelf); err != nil {
 		return err
 	}
 
-	_, connListErr := p.initVal.groupState.GetConnPoolList()
+	connL, connListErr := p.initVal.groupState.GetConnPoolList()
 	if connListErr != nil {
 		return errgen.ErrG.NewError(connListErr, "get conn pool list, failed")
 	}
 
-	return nil
+	if p.initVal.useConf.Group.IsSerial {
+		return p.syncConnData(connL, planState)
+	}
+
+	return p.asyncConnData(connL, planState)
 }
 
 var _ Plan = (*GroupPlanV1)(nil)

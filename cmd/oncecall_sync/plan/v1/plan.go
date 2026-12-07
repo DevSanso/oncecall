@@ -7,8 +7,15 @@ import (
 	"oncecall/extension/metric"
 )
 
+type PlanType string
+
+const (
+	PlanTypeSimple PlanType = "simple"
+	PlanTypeGroup  PlanType = "group"
+)
+
 type Plan interface {
-	Init(state.SharedGroupCtlGetter, metric.MetricSetExtension, cfg.PlanConfig) error
+	Init(string, state.SharedGroupCtlGetter, metric.MetricSetExtension, cfg.PlanConfig) error
 	Run(planState *PlanState, isWait bool) error
 	io.Closer
 }

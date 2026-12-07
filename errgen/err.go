@@ -12,6 +12,7 @@ type FnPcError struct {
 	pkgName     string
 	message     string
 	realErr     error
+	isCritical  bool
 }
 
 func (*FnPcError) pos(cur *FnPcError) string {
@@ -48,6 +49,29 @@ func (w *FnPcError) LastCall() (pos string, msg string, realErr error) {
 	return w.Pos(), w.message, firstCallErr
 }
 
+func (w *FnPcError) IsCritical() bool {
+	if w.isCritical {
+		return true
+	}
+
+	var cur error = w.realErr
+	var temp *FnPcError
+
+	for errors.As(cur, &temp) {
+		if temp.realErr != nil {
+			if temp.isCritical {
+				return true
+			}
+			cur = temp.realErr
+			continue
+		} else {
+			break
+		}
+	}
+
+	return false
+}
+
 func (w *FnPcError) Error() string {
 	var builder strings.Builder
 	var realErr = ""
@@ -62,13 +86,21 @@ func (w *FnPcError) Error() string {
 		} else {
 			realErr = "<empty>"
 		}
-		builder.WriteString(fmt.Sprintf("\n(stack:1, catch:%s, msg:%s)", realErr, w.message))
+
+		builder.WriteString(fmt.Sprintf("\n(stack:1, critical:%t, catch:%s, msg:%s)", w.isCritical, realErr, w.message))
 	} else {
 		var temp *FnPcError
+		var isCritical = w.isCritical
+		var criticalStackSize = -1
+
 		for errors.As(cur, &temp) {
 			if temp.realErr != nil {
 				cur = temp.realErr
 				stacksize += 1
+				if temp.isCritical {
+					isCritical = true
+					criticalStackSize = stacksize
+				}
 				continue
 			} else {
 				break
@@ -85,27 +117,33 @@ func (w *FnPcError) Error() string {
 			}
 			realErrMsg = temp.message
 
-			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch(file:%s,fn:%s,catch:%s, msg:%s), msg:%s)", stacksize, temp.fileAndLine, temp.funcName, realErr, realErrMsg, w.message))
+			builder.WriteString(fmt.Sprintf("\n(stack:%d, critical(is:%t, stack:%d), catch(file:%s,fn:%s,catch:%s, msg:%s), msg:%s)",
+				stacksize, isCritical, criticalStackSize, temp.fileAndLine, temp.funcName, realErr, realErrMsg, w.message))
 		} else {
 			if w.realErr != nil {
 				realErr = w.realErr.Error()
 			} else {
 				realErr = "<empty>"
 			}
-			builder.WriteString(fmt.Sprintf("\n(stack:%d, catch:%s, msg:%s)", stacksize, realErr, w.message))
+			if isCritical {
+				criticalStackSize = stacksize
+			}
+			builder.WriteString(fmt.Sprintf("\n(stack:%d, critical(is:%t, stack:%d), catch:%s, msg:%s)",
+				stacksize, isCritical, criticalStackSize, realErr, w.message))
 		}
 	}
 
 	return builder.String()
 }
 
-func newfnPcError(err error, funcName, fileAndLine, pkgName, format string, args ...any) *FnPcError {
+func newfnPcError(err error, isCritical bool, funcName, fileAndLine, pkgName, format string, args ...any) *FnPcError {
 	newErr := &FnPcError{}
 	newErr.fileAndLine = fileAndLine
 	newErr.pkgName = pkgName
 	newErr.funcName = funcName
 	newErr.message = fmt.Sprintf(format, args...)
 	newErr.realErr = err
+	newErr.isCritical = isCritical
 
 	return newErr
 }

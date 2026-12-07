@@ -38,12 +38,17 @@ func (m *errorGen) getPackagePath(stack int) (funcName, fileAndLine, packagePath
 
 func (m *errorGen) NewError(err error, format string, args ...any) error {
 	fn, fileLine, packageName := m.getPackagePath(2)
-	return newfnPcError(err, fn, fileLine, packageName, format, args...)
+	return newfnPcError(err, false, fn, fileLine, packageName, format, args...)
+}
+
+func (m *errorGen) NewCriticalError(err error, format string, args ...any) error {
+	fn, fileLine, packageName := m.getPackagePath(2)
+	return newfnPcError(err, true, fn, fileLine, packageName, format, args...)
 }
 
 func (m *errorGen) NewErrorNoInterfaceSkip(skip int, err error, format string, args ...any) *FnPcError {
 	fn, fileLine, packageName := m.getPackagePath(skip + 1)
-	return newfnPcError(err, fn, fileLine, packageName, format, args...)
+	return newfnPcError(err, false, fn, fileLine, packageName, format, args...)
 }
 
 var (
