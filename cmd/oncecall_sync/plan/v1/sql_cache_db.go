@@ -9,28 +9,42 @@ import (
 	"oncecall/errgen"
 	"oncecall/extension/log"
 	"oncecall/extension/metric"
+	"oncecall/utils/generic"
 	"strings"
 )
 
 type sqlCacheMap struct {
 	sqlDB     types.ConnPoolCloser
-	colLenMap map[int]int
+	colLenMap *generic.SyncMap[generic.Pair[string, int], int]
 }
 
 func newSQLCacheMap(ctx context.Context, metricExt metric.MetricExtension, planLogger log.LoggerLogExtension[any]) (sqlCacheMap, error) {
-	dbConn, connErr := connpool.NewConnPool(ctx, "cache", types.ConnConfig{DBType: string(define.DUCKDB), Name: ":memory:", MaxConn: 1}, metricExt, planLogger, planLogger, planLogger)
+	dbConn, connErr := connpool.NewConnPool(ctx, "cache", types.ConnConfig{DBType: string(define.DUCKDB), Name: ":memory:", MaxConn: 0}, metricExt, planLogger, planLogger, planLogger)
 	if connErr != nil {
 		return sqlCacheMap{}, connErr
 	}
 
-	return sqlCacheMap{dbConn, make(map[int]int, 3)}, nil
+	return sqlCacheMap{dbConn, generic.NewGenericSyncMap[generic.Pair[string, int], int]()}, nil
+}
+
+func (p *sqlCacheMap) CreateSchema(schema string) error {
+
+	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
+		Query:         fmt.Sprintf("CREATE SCHEMA  %s", schema),
+		Args:          nil,
+		IsTransaction: false,
+	}); err != nil {
+		return errgen.ErrG.NewError(err, "cache schema create failed")
+	}
+
+	return nil
 }
 
 func (p *sqlCacheMap) CreateCacheTable(schema string, planIdx int, names []string, colTy []types.ConnPoolColType) error {
 	buf := strings.Builder{}
 	typeName := ""
 
-	if _, exists := p.colLenMap[planIdx]; exists {
+	if _, exists := p.colLenMap.Load(generic.Pair[string, int]{schema, planIdx}); exists {
 		return nil
 	}
 
@@ -60,7 +74,7 @@ func (p *sqlCacheMap) CreateCacheTable(schema string, planIdx int, names []strin
 		}
 	}
 
-	createSql := fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s; CREATE TABLE IF NOT EXISTS plan%d ( %s )", schema, planIdx, buf.String())
+	createSql := fmt.Sprintf("USE %s; CREATE TABLE IF NOT EXISTS plan%d ( %s )", schema, planIdx, buf.String())
 
 	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         createSql,
@@ -69,7 +83,7 @@ func (p *sqlCacheMap) CreateCacheTable(schema string, planIdx int, names []strin
 	}); err != nil {
 		return err
 	}
-	p.colLenMap[planIdx] = namesMax
+	p.colLenMap.Store(generic.Pair[string, int]{schema, planIdx}, namesMax)
 	return nil
 }
 
@@ -78,7 +92,7 @@ func (p *sqlCacheMap) InsertPlanData(schema string, planIdx int, data [][]any) e
 		return nil
 	}
 
-	planLen, exists := p.colLenMap[planIdx]
+	planLen, exists := p.colLenMap.Load(generic.Pair[string, int]{schema, planIdx})
 	if !exists {
 		return nil
 	}
@@ -90,14 +104,25 @@ func (p *sqlCacheMap) InsertPlanData(schema string, planIdx int, data [][]any) e
 			buf.WriteRune(',')
 		}
 	}
+	valueParamPos := "(" + buf.String() + ")"
+	buf.Reset()
 
-	insertSQL := fmt.Sprintf("USE %s;INSERT INTO plan%d values(%s)", schema, planIdx, buf.String())
+	for idx := range len(data) {
+		buf.WriteString(valueParamPos)
+		if idx < len(data)-1 {
+			buf.WriteRune(',')
+		}
+	}
+
+	bindData := generic.ArrayFlatten(data)
+
+	insertSQL := fmt.Sprintf("USE %s;INSERT INTO plan%d values %s", schema, planIdx, buf.String())
 	if err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         insertSQL,
-		Args:          data,
+		Args:          [][]any{bindData},
 		IsTransaction: true,
 	}); err != nil {
-		return errgen.ErrG.NewError(err, "cache table create failed")
+		return errgen.ErrG.NewError(err, "cache table insert failed")
 	}
 
 	return nil
@@ -107,18 +132,23 @@ func (p *sqlCacheMap) Close() error {
 	return p.sqlDB.Close()
 }
 
-func (p *sqlCacheMap) TruncCacheTables(schema string) error {
-	for k, _ := range p.colLenMap {
-		err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
-			Query:         fmt.Sprintf("USE %s;TRUNCATE TABLE plan%d", schema, k),
-			Args:          nil,
-			IsTransaction: false,
-		})
+func (p *sqlCacheMap) DropSchema(schema string) error {
+	err := p.sqlDB.RunExecute(context.Background(), &types.ExecArgs{
+		Query:         fmt.Sprintf("DROP SCHEMA %s CASCADE", schema),
+		Args:          nil,
+		IsTransaction: false,
+	})
 
-		if err != nil {
-			return errgen.ErrG.NewError(err, "cache table trunc failed")
-		}
+	if err != nil {
+		return errgen.ErrG.NewError(err, "cache table trunc failed")
 	}
+
+	p.colLenMap.Range(func(key generic.Pair[string, int], value int) bool {
+		if key.First == schema {
+			p.colLenMap.Delete(key)
+		}
+		return true
+	})
 
 	return nil
 }

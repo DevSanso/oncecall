@@ -133,9 +133,10 @@ getLoop:
 	}
 
 	if !u.isClose.Load() {
-
 		u.chanPushLock.Lock()
-		if len(u.chanPool) < u.realMaxCnt {
+		if u.realMaxCnt == 1 {
+			_ = item.Data.Close()
+		} else if len(u.chanPool) < u.realMaxCnt {
 			item.lastUseTime = time.Duration(time.Now().Second()) * time.Second
 			u.chanPool <- item
 		} else {

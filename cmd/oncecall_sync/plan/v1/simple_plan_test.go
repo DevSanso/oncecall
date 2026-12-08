@@ -54,7 +54,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	}
 
 	testPlan := SimplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -140,7 +140,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	}
 
 	testPlan := SimplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -326,7 +326,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 	testPlan := SimplePlanV1{}
 	met := &metric.SimpleMetricExtension{}
-	if err := testPlan.Init("", g, met, planCfg); err != nil {
+	if err := testPlan.Init("", g, met, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -362,16 +362,8 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 	data, selectErr := planS.sqlDB.Select(SimplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
     	FROM (select count(*) as c from plan0) p0, (select count(*) as c from plan1) p1`, false)
-	if selectErr != nil {
-		t.Fatal(selectErr.Error())
+	if selectErr == nil {
+		t.Fatal("not drop cache data")
 	}
 
-	if len(data) > 0 && len(data[0]) > 0 {
-		if data[0][0] != int64(0) {
-			t.Fatalf("can't trunc cache table %v", data[0][0])
-		}
-
-	} else {
-		t.Fatal("not exists count row")
-	}
 }

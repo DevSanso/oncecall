@@ -4,6 +4,7 @@ import (
 	"io"
 	"oncecall/cmd/oncecall_sync/cfg"
 	"oncecall/cmd/oncecall_sync/state"
+	"oncecall/extension/log"
 	"oncecall/extension/metric"
 )
 
@@ -15,7 +16,7 @@ const (
 )
 
 type Plan interface {
-	Init(string, state.SharedGroupCtlGetter, metric.MetricSetExtension, cfg.PlanConfig) error
+	Init(string, state.SharedGroupCtlGetter, metric.MetricSetExtension, log.LoggerLogExtension[any], cfg.PlanConfig) error
 	Run(planState *PlanState, isWait bool) error
 	io.Closer
 }

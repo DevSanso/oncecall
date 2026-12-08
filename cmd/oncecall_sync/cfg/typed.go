@@ -64,6 +64,12 @@ type GroupPlanConfig struct {
 	IsSerial bool `toml:"is_serial"`
 	Group string `toml:"group"`
 
+	Filter * struct {
+		Query string `toml:"query"`
+		IsManager bool `toml:"is_manager"`
+		Ident *string `toml:"ident"`
+	} `toml:"filter"`
+
 	Init *struct {
 		Self []struct {
 			Query        string `toml:"query"`

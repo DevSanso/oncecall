@@ -8,6 +8,7 @@ import (
 	"oncecall/connpool/types"
 	conntype "oncecall/connpool/types"
 	"oncecall/errgen"
+	"oncecall/extension/log"
 	"oncecall/extension/metric"
 
 	"oncecall/extension/pool"
@@ -46,7 +47,7 @@ func (p *SimplePlanV1) Close() error {
 	return nil
 }
 
-func (p *SimplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, pConf cfg.PlanConfig) error {
+func (p *SimplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, _ log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -319,9 +320,14 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
-	defer planState.paramMap.Clear()
+
+	if err := planState.sqlDB.CreateSchema(SimplePlanDefaultSchema); err != nil {
+		return errgen.ErrG.NewError(err, "create schema failed %s", SimplePlanDefaultSchema)
+	}
+
 	defer func() {
-		truncErr := planState.sqlDB.TruncCacheTables(SimplePlanDefaultSchema)
+		planState.paramMap.Clear()
+		truncErr := planState.sqlDB.DropSchema(SimplePlanDefaultSchema)
 		if truncErr != nil {
 			panic(truncErr)
 		}
