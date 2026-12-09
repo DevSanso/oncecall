@@ -62,7 +62,7 @@ func (c *CustomContext) Level() (first msg.MessageLevel) {
 }
 
 func (c *CustomContext) IsErr() bool {
-	return c.err.firstDesc.Level != ""
+	return c.err.firstDesc.Level == msg.E || c.err.firstDesc.Level == msg.C
 }
 
 func (c *CustomContext) Deadline() (deadline time.Time, ok bool) {

@@ -12,6 +12,8 @@ func init() {
 
 		COMMON___INVALIDED_SWITCH_COND: {Code: 8004, Level: C, Name: "COMMON___INVALIDED_SWITCH_COND", Text: "invalided data switch cond"},
 
+		COMMON___CATCH_FNERR_CRITICAL: {Code: 8005, Level: C, Name: "COMMON___CATCH_FNERR_CRITICAL", Text: "catch critical err message "},
+
 		COMMON_DUMMY_C: {Code: 9997, Level: C, Name: "COMMON_DUMMY_C", Text: ""},
 
 		COMMON_DUMMY_W: {Code: 9998, Level: W, Name: "COMMON_DUMMY_W", Text: ""},

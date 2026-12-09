@@ -31,38 +31,38 @@ func masterReStartDownProc(ctx *appctx.CustomContext, m master.ProcManager, down
 
 		if err != nil {
 			ctx.InsertMsg(err, appctx.CustomContextMsg{
-				Code: msg.SYNC___MASTER_SYNC_ROCESS_START_FAILED,
+				Code:   msg.SYNC___MASTER_SYNC_PROCESS_START_FAILED,
 				Target: msg.SYNC_TAGET,
-			}, appctx.CustomContextLogFormat {
-				Fmt: "failed run proc, syncIdent:%s",
+			}, appctx.CustomContextLogFormat{
+				Fmt:  "failed run proc, syncIdent:%s",
 				Args: []any{l},
 			})
-			return 
+			return
 		}
 
-		log.Log.Manage.Info("start (ident:%s, pid:%d) success", l, pid)
+		log.Log.Entry.Info("start (ident:%s, pid:%d) success", l, pid)
 	}
 }
 
-func masterDownAliveProc(ctx *appctx.CustomContext, m master.ProcManager, killList []vo.SyncdIdent)  {
+func masterDownAliveProc(ctx *appctx.CustomContext, m master.ProcManager, killList []vo.SyncdIdent) {
 	for _, l := range killList {
 		if err := m.Kill(l.Group, l.Ident); err != nil {
 			ctx.InsertMsg(err, appctx.CustomContextMsg{
-				Code: msg.SYNC___MASTER_SYNC_ROCESS_KILL_FAILED,
+				Code:   msg.SYNC___MASTER_SYNC_ROCESS_KILL_FAILED,
 				Target: msg.SYNC_TAGET,
-			}, appctx.CustomContextLogFormat {
-				Fmt: "failed kill proc, syncIdent:%s",
+			}, appctx.CustomContextLogFormat{
+				Fmt:  "failed kill proc, syncIdent:%s",
 				Args: []any{l},
 			})
-			return 
+			return
 		}
 	}
 }
 
 type MasterEntryGlobal struct {
 	procMasterManager master.ProcManager
-	dbMasterFetcher master.DbFetcher
-	initMasterOnce sync.Once
+	dbMasterFetcher   master.DbFetcher
+	initMasterOnce    sync.Once
 }
 
 func MasterEntry(ctx *appctx.CustomContext, g *MasterEntryGlobal) {
@@ -72,14 +72,20 @@ func MasterEntry(ctx *appctx.CustomContext, g *MasterEntryGlobal) {
 	})
 
 	list := g.dbMasterFetcher.ListSyncdIdent(ctx)
-	if ctx.IsErr() { return }
+	if ctx.IsErr() {
+		return
+	}
 
 	alive, down := masterCurrentProcList(g.procMasterManager, list)
 	killList := generic.Difference(alive, g.procMasterManager.List())
 
 	masterReStartDownProc(ctx, g.procMasterManager, down)
-	if ctx.IsErr() { return }
-	
+	if ctx.IsErr() {
+		return
+	}
+
 	masterDownAliveProc(ctx, g.procMasterManager, killList)
-	if ctx.IsErr() { return }
+	if ctx.IsErr() {
+		return
+	}
 }

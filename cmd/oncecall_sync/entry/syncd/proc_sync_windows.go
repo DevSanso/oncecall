@@ -29,5 +29,5 @@ func (p *ProcSync) IsParentRunning() bool {
 		return false
 	}
 
-	return exitCode == 259 // STILL_ACTIVE
+	return exitCode == 259
 }

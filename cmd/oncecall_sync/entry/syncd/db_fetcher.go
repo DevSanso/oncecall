@@ -2,26 +2,18 @@ package syncd
 
 import (
 	"context"
-	"crypto/md5"
-	"fmt"
-	"oncecall/appctx"
-	"oncecall/cmd/oncecall_sync/cfg"
+	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/global/manage"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
-	"oncecall/msg"
-
-	"oncecall/extension/parser"
-	"oncecall/utils/generic"
 	"reflect"
-	"unsafe"
 )
 
 type DbFetcher interface {
-	Self(ctx *appctx.CustomContext) types.ConnConfig
-	DBList(ctx *appctx.CustomContext) map[string]cfg.ConnConfig
-	Script(ctx *appctx.CustomContext) (map[string]generic.Pair[[16]byte, cfg.PlanConfig])
+	Self(ctx context.Context) (vo.SyncdConnInfo, error)
+	ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
+	Script(ctx context.Context) ([]vo.SyncdScriptData, error)
 }
 
 type implDbFetcher struct{}
@@ -30,51 +22,58 @@ func NewDbFetcher() DbFetcher {
 	return &implDbFetcher{}
 }
 
-func (i implDbFetcher) parsingConnInfo(data [][]any, idx int, outputIdent *string, output *cfg.ConnConfig) error {
+func (i implDbFetcher) parsingConnInfo(data [][]any, idx int, output *vo.SyncdConnInfo) error {
 	var convOk bool = false
 
-	*outputIdent, convOk = data[idx][0].(string)
+	output.Group, convOk = data[idx][0].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db dbtype row content not matching %s", reflect.ValueOf(data[idx][0]).Type().Name())
 	}
 
-	output.DBType, convOk = data[idx][1].(string)
+	output.Ident, convOk = data[idx][1].(string)
+	if !convOk {
+		return errgen.ErrG.NewError(nil, "db dbtype row content not matching %s", reflect.ValueOf(data[idx][0]).Type().Name())
+	}
+
+	output.Info.DBType, convOk = data[idx][2].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db dbtype row content not matching %s", reflect.ValueOf(data[idx][1]).Type().Name())
 	}
 
-	output.Server, convOk = data[idx][2].(string)
+	output.Info.Server, convOk = data[idx][3].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db server address row content not matching %s", reflect.ValueOf(data[idx][2]).Type().Name())
 	}
 
-	output.Name, convOk = data[idx][3].(string)
+	output.Info.Name, convOk = data[idx][4].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db dbname row content not matching %s", reflect.ValueOf(data[idx][3]).Type().Name())
 	}
 
-	output.Id, convOk = data[idx][4].(string)
+	output.Info.Id, convOk = data[idx][5].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db userid row content not matching %s", reflect.ValueOf(data[idx][4]).Type().Name())
 	}
 
-	output.Password, convOk = data[idx][5].(string)
+	output.Info.Password, convOk = data[idx][6].(string)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db password row content not matching %s", reflect.ValueOf(data[idx][5]).Type().Name())
 	}
 
-	output.MaxConn, convOk = data[idx][6].(int)
+	var maxConn int32
+	maxConn, convOk = data[idx][7].(int32)
 	if !convOk {
 		return errgen.ErrG.NewError(nil, "db maxconn row content not matching %s", reflect.ValueOf(data[idx][6]).Type().Name())
 	}
+	output.Info.MaxConn = int(maxConn)
 	return nil
 }
 
-func (i implDbFetcher) dbOption(ctx context.Context, system string, ident string) (map[string]any, error) {
+func (i implDbFetcher) dbOption(ctx context.Context, system string, group string, ident string) (map[string]any, error) {
 
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
-		Query:         config.Config.Cmd.Db.Query.Sync.DbList,
-		Args:          []any{system, ident},
+		Query:         config.Config.Cmd.Db.Query.Sync.DbOption,
+		Args:          []any{system, group, ident},
 		IsTransaction: false,
 	})
 
@@ -99,221 +98,127 @@ func (i implDbFetcher) dbOption(ctx context.Context, system string, ident string
 	return ret, nil
 }
 
-func (i implDbFetcher) Self(ctx *appctx.CustomContext) cfg.ConnConfig {
-	var ret cfg.ConnConfig
+func (i implDbFetcher) Self(ctx context.Context) (vo.SyncdConnInfo, error) {
+	var ret vo.SyncdConnInfo
 
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
-		Query:         config.Config.Cmd.Db.Query.Sync.DbList,
+		Query:         config.Config.Cmd.Db.Query.Sync.SelfConnInfo,
 		Args:          []any{config.SyncSystem, config.SyncGroup, config.SyncIdent},
 		IsTransaction: false,
 	})
 
 	if err != nil {
-		ctx.InsertMsg(err, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: db list ident failed : %s",
-			Args : []any{config.Config.Cmd.Db.Query.Manage.DbSyncList},
-		})
-		return ret
+		return ret, errgen.ErrG.NewError(err, "SELF: db list ident failed : %s", config.Config.Cmd.Db.Query.Sync.SelfConnInfo)
 	}
 
 	if len(data) != 1 {
-		ctx.InsertMsg(nil, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: not unique data, group=%s ident=%s",
-			Args : []any{config.SyncGroup, config.SyncIdent},
-		})
-		return ret
+		return ret, errgen.ErrG.NewError(nil, "SELF: not unique data, group=%s ident=%s", config.SyncGroup, config.SyncIdent)
 	}
 
-	var info cfg.ConnConfig
-	var ident string
-
-	if err := i.parsingConnInfo(data, 0, &ident, &info); err != nil {
-		ctx.InsertMsg(err, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: failed data[all:%d, current:%d]",
-			Args : []any{len(data), 0},
-		})
-		return ret
+	if err := i.parsingConnInfo(data, 0, &ret); err != nil {
+		return ret, errgen.ErrG.NewError(err,  "SELF: failed data[all:%d, current:%d]",len(data), 0)
 	}
 
-	if ident != config.SyncIdent {
-		ctx.InsertMsg(nil, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "SELF: %s != %s || %s != %s",
-			Args : []any{ident, config.SyncIdent},
-		})
-		return ret
+	if ret.Ident != config.SyncIdent {
+		return ret,  errgen.ErrG.NewError(nil,  "SELF: ident, %s != %s ",ret.Ident, config.SyncIdent)
 	}
 
-	opt, optErr := i.dbOption(ctx, ident)
+	if ret.Group != config.SyncGroup {
+		return ret,  errgen.ErrG.NewError(nil,  "SELF: group, %s != %s ",ret.Group, config.SyncGroup)
+	}
+
+	opt, optErr := i.dbOption(ctx, config.SyncSystem, config.SyncGroup, config.SyncIdent)
 	if optErr != nil {
-		ctx.InsertMsg(optErr, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt :  "SELF: get failed option",
-			Args : nil,
-		})
-		return ret
+		return ret,  errgen.ErrG.NewError(optErr,  "SELF: get failed option")
 	}
-	ret.OptionMap = opt
+	ret.Info.OptionMap = opt
 
 	return ret, nil
 }
-func (i implDbFetcher) DBList(ctx *appctx.CustomContext) map[string]cfg.ConnConfig {
+func (i implDbFetcher) ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error) {
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
-		Query:         config.Config.Cmd.Db.Query.Sync.DbList,
+		Query:         config.Config.Cmd.Db.Query.Sync.ConnList,
 		Args:          []any{config.SyncSystem},
 		IsTransaction: false,
 	})
 
 	if err != nil {
-		ctx.InsertMsg(err, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "DBList: db list ident failed : %s",
-			Args : []any{config.Config.Cmd.Db.Query.Manage.DbSyncList},
-		})
-		return nil
+		return nil,  errgen.ErrG.NewError(err,   "ConnList: db list ident failed : %s", config.Config.Cmd.Db.Query.Sync.ConnList)
 	}
 
 	if len(data) == 0 {
 		return nil, nil
 	}
-	ret := make(map[string]types.ConnConfig, len(data))
+	ret := make([]vo.SyncdConnInfo, 0, len(data))
 
 	for idx := range data {
 		if len(data[idx]) != 1 {
-			ctx.InsertMsg(nil, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "DBLIST: db ident row length not matching %d",
-				Args : []any{len(data[idx])},
-			})
-			return nil
+			return nil, errgen.ErrG.NewError(nil, "ConnList: db ident row length not matching %d", len(data[idx]))
 		}
 
-		var info cfg.ConnConfig
-		var ident string
+		var info vo.SyncdConnInfo
 
-		if err := i.parsingConnInfo(data, idx, &ident, &info); err != nil {
-			ctx.InsertMsg(err, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "DBLIST: failed data[all:%d, current:%d]",
-				Args : []any{ len(data), idx},
-			})
-			return nil
+		if err := i.parsingConnInfo(data, idx, &info); err != nil {
+			return nil, errgen.ErrG.NewError(err,  "ConnList: failed data[all:%d, current:%d]", len(data), idx)
 		}
-		opt, optErr := i.dbOption(ctx, ident)
+		opt, optErr := i.dbOption(ctx, config.SyncSystem, info.Group, info.Ident)
 		if optErr != nil {
-			ctx.InsertMsg(optErr, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "DBLIST: get failed option",
-				Args : []any{ len(data), idx},
-			})
-			return nil
+			return nil, errgen.ErrG.NewError(optErr,  "ConnList: get failed option")
 		}
-		info.OptionMap = opt
-		ret[ident] = info
+		info.Info.OptionMap = opt
+		ret = append(ret, info)
 	}
 
 	return ret, nil
 }
 
-func (i implDbFetcher) Script(ctx *appctx.CustomContext) (map[string]generic.Pair[[16]byte, cfg.PlanConfig]) {
+func (i implDbFetcher) Script(ctx context.Context) ([]vo.SyncdScriptData, error) {
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
 		Query:         config.Config.Cmd.Db.Query.Sync.Script,
-		Args:          []any{config.SyncSystem, config.SyncIdent},
+		Args:          []any{config.SyncSystem},
 		IsTransaction: false,
 	})
 
 	if err != nil {
-		ctx.InsertMsg(optErr, appctx.CustomContextMsg{
-			Target: msg.SYNC_TAGET,
-			Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-		}, appctx.CustomContextLogFormat{
-			Fmt : "SCRIPT: script ident failed : %s",
-			Args : []any{ config.Config.Cmd.Db.Query.Manage.DbSyncList},
-		})
-		return nil
+		return nil, errgen.ErrG.NewError(err,   "SCRIPT: script ident failed : %s", config.Config.Cmd.Db.Query.Sync.Script)
 	}
 
 	if len(data) == 0 {
 		return nil, nil
 	}
 
-	ret := make(map[string]generic.Pair[[16]byte, cfg.PlanConfig], len(data))
-	var parser parser.ParserExtension[cfg.PlanConfig] = parser.TomlParserExtension[cfg.PlanConfig]{}
+	ret := make([]vo.SyncdScriptData, len(data))
 
 	for idx := range data {
-		if len(data[idx]) != 2 {
-			ctx.InsertMsg(nil, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "SCRIPT: db script row length not matching %d",
-				Args : []any{ data[idx]},
-			})
-			return nil
+		if len(data[idx]) != 3 {
+			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db script row length not matching %v", data[idx])
 		}
 
+		var scriptHash int64
 		var scriptName string
 		var scriptData string
-		var scriptConfig cfg.PlanConfig
 		var convOk bool
 
-		scriptName, convOk = data[idx][0].(string)
+		scriptHash, convOk = data[idx][0].(int64)
 		if !convOk {
-			ctx.InsertMsg(nil, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "SCRIPT: db dbtype row content not matching %s",
-				Args : []any{reflect.ValueOf(data[idx][0]).Type().Name()},
-			})
-			return nil
+			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db hash row content not matching %s",reflect.ValueOf(data[idx][0]).Type().Name())
 		}
 
-		scriptData, convOk = data[idx][1].(string)
+		scriptName, convOk = data[idx][1].(string)
 		if !convOk {
-			ctx.InsertMsg(nil, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "SCRIPT: db dbtype row content not matching %s",
-				Args : []any{ reflect.ValueOf(data[idx][1]).Type().Name()},
-			})
-			return nil
+			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db name row content not matching %s",reflect.ValueOf(data[idx][1]).Type().Name())
 		}
 
-		if parserErr := parser.Parse(unsafe.Slice(unsafe.StringData(scriptData), len(scriptData)), &scriptConfig); parserErr != nil {
-			ctx.InsertMsg(parserErr, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code: msg.SYNC___SYNCD_DBFETCHER_FAILED,
-			}, appctx.CustomContextLogFormat{
-				Fmt : "SCRIPT: db script row content : %s",
-				Args : []any{ scriptConfig}
-			})
-			return nil
+		scriptData, convOk = data[idx][2].(string)
+		if !convOk {
+			return nil,  errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s",reflect.ValueOf(data[idx][2]).Type().Name())
 		}
-		hash := md5.Sum(unsafe.Slice(unsafe.StringData(scriptData), len(scriptData)))
-		ret[scriptName] = generic.Pair[[16]byte, cfg.PlanConfig]{First: hash, Second: scriptConfig}
+
+		ret[idx] = vo.SyncdScriptData{
+			Hash: scriptHash,
+			Name: scriptName,
+			Data: scriptData,
+		}
 	}
 
 	return ret, nil

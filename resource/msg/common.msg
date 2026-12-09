@@ -5,7 +5,7 @@ C 08001 COMMON_CONTEXT_WRAP_ERROR_TOP_IS_DUMMY_CODE "never dummy stack top data,
 C 08002 COMMON___BROKEN_GO_SYSTEM_CALL_CODE "broken go runtime syscall"
 C 08003 COMMON___NIL_POINTER_CODE "nil pointer code"
 C 08004 COMMON___INVALIDED_SWITCH_COND "invalided data switch cond"
-
+C 08005 COMMON___CATCH_FNERR_CRITICAL "catch critical err message "
 
 C 09997 COMMON_DUMMY_C ""
 W 09998 COMMON_DUMMY_W ""

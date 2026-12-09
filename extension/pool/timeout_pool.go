@@ -34,7 +34,7 @@ type TimeoutPoolExtension[T io.Closer, R any] struct {
 	useCnt       atomic.Int32
 	accErrCnt    atomic.Int64
 	realMaxCnt   int
-	chanPushLock sync.Mutex
+	connMetricLock sync.Mutex
 }
 
 func (u *TimeoutPoolExtension[T, R]) gen() (T, error) {
@@ -94,25 +94,36 @@ getLoop:
 			}
 			break getLoop
 		default:
+			u.connMetricLock.Lock()
+			currAllocCnt := len(u.chanPool) + int(u.useCnt.Load())
+			if u.realMaxCnt == currAllocCnt {
+				u.connMetricLock.Unlock()
+				return ret, errgen.ErrG.NewError(nil,  "TimeoutPoolExtension[%s] is use full [%d]", u.Name, u.realMaxCnt)
+			} else if u.realMaxCnt < currAllocCnt {
+				u.connMetricLock.Unlock()
+				return ret, errgen.ErrG.NewCriticalError(nil, "TimeoutPoolExtension[%s] is overflow maxCnt [%d > %d]", u.Name, currAllocCnt, u.realMaxCnt)
+			}
+		
 			var genItemVal T
 			genItemVal, err = u.gen()
 			if err != nil {
 				u.accErrCnt.Add(1)
 				u.Metric.Assignment(u.Name, poolExtensionImplMetricAccErrKey, float64(u.accErrCnt.Load()))
+				u.connMetricLock.Unlock()
 				return ret, errgen.ErrG.NewError(err, "use, gen failed")
 			}
 			item.Data = genItemVal
 			item.lastUseTime = 0
+
+			u.useCnt.Add(1)
+			u.Metric.Assignments(u.Name, map[string]float64{
+				poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
+				poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
+			})
+			u.connMetricLock.Unlock()
 			break getLoop
 		}
 	}
-
-	u.useCnt.Add(1)
-	u.Metric.Assignments(u.Name, map[string]float64{
-		poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
-		poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
-	})
-
 	ret, useErr := useFn(item.Data)
 
 	u.useCnt.Add(-1)
@@ -133,7 +144,7 @@ getLoop:
 	}
 
 	if !u.isClose.Load() {
-		u.chanPushLock.Lock()
+		u.connMetricLock.Lock()
 		if u.realMaxCnt == 1 {
 			_ = item.Data.Close()
 		} else if len(u.chanPool) < u.realMaxCnt {
@@ -146,7 +157,7 @@ getLoop:
 			poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
 			poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
 		})
-		u.chanPushLock.Unlock()
+		u.connMetricLock.Unlock()
 	}
 	return
 }

@@ -60,6 +60,8 @@ func (pm *implProcManager) Start(syncGroup, syncIdent string) (int, error) {
 	)
 
 	cmd := exec.Command(exe, forkParam...)
+	cmd.Stdout = nil
+	cmd.Stderr = nil
 
 	if err := cmd.Start(); err != nil {
 		return 0, err

@@ -2,8 +2,10 @@ package entry
 
 import (
 	"context"
+	"errors"
 	"oncecall/appctx"
 	log "oncecall/cmd/oncecall_sync/global/log"
+	"oncecall/errgen"
 	"oncecall/msg"
 	"oncecall/utils"
 	"time"
@@ -16,29 +18,28 @@ func EntryLoop[G any](base context.Context, fn EntryFn[G], intervalSec int) {
 	sec := time.Duration(intervalSec) * time.Second
 	appCtx := appctx.WithStdContext(base)
 
-	log.Log.Proc.Debug("Top Entry start")
+	log.Log.Entry.Debug("Top Entry start")
 	var global G
-	
+
 	for isRunning {
 		select {
-			case <- base.Done():
-				isRunning = false
-			default:
+		case <-base.Done():
+			isRunning = false
+		default:
 		}
-		
+
 		utils.IntervalSleep(sec, time.Millisecond*10)
 		fn(appCtx, &global)
 
 		if err := appCtx.Err(); err != nil {
-
 			switch appCtx.Level() {
 			case msg.W:
-				log.Log.Proc.Warn("%s", err.Error())
+				log.Log.Entry.Warn("%s", err.Error())
 			case msg.C:
-				log.Log.Proc.Error("%s", err.Error())
+				log.Log.Entry.Error("%s", err.Error())
 				isRunning = false
 			case msg.E:
-				log.Log.Proc.Warn("%s", err.Error())
+				log.Log.Entry.Error("%s", err.Error())
 			default:
 				dummyCtx := appctx.WithStdContext(base)
 				dummyCtx.InsertMsg(nil, appctx.CustomContextMsg{
@@ -48,10 +49,26 @@ func EntryLoop[G any](base context.Context, fn EntryFn[G], intervalSec int) {
 					Fmt: "origin:%s, invalided:%s", Args: []any{err.Error(), appCtx.Level()},
 				})
 
-				log.Log.Proc.Error("%s", dummyCtx.Err().Error())
+				log.Log.Entry.Error("%s", dummyCtx.Err().Error())
+				isRunning = false
+			}
+
+			var castErr *errgen.FnPcError
+			errors.As(err, &castErr)
+
+			if castErr != nil && castErr.IsCritical() {
+				dummyCtx := appctx.WithStdContext(base)
+				dummyCtx.InsertMsg(castErr, appctx.CustomContextMsg{
+					Code:   msg.COMMON___CATCH_FNERR_CRITICAL,
+					Target: msg.COMMON_TAGET,
+				}, appctx.CustomContextLogFormat{
+					Fmt: "catch critical error",
+				})
+
+				log.Log.Entry.Error("%s", dummyCtx.Err().Error())
 				isRunning = false
 			}
 		}
 	}
-	log.Log.Proc.Debug("Top Entry done")
+	log.Log.Entry.Debug("Top Entry done")
 }

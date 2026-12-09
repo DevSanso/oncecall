@@ -7,6 +7,7 @@ const (
 	COMMON___BROKEN_GO_SYSTEM_CALL_CODE         MessageCode = 8002
 	COMMON___NIL_POINTER_CODE                   MessageCode = 8003
 	COMMON___INVALIDED_SWITCH_COND              MessageCode = 8004
+	COMMON___CATCH_FNERR_CRITICAL               MessageCode = 8005
 	COMMON_DUMMY_C                              MessageCode = 9997
 	COMMON_DUMMY_W                              MessageCode = 9998
 	COMMON_DUMMY_E                              MessageCode = 9999

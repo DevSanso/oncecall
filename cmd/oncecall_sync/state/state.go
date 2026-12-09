@@ -18,6 +18,7 @@ type SharedStateCommonCtl interface {
 	GetContext() context.Context
 	GetConnPool(ident string) (connPool types.ConnPool, err error)
 	GetConnPoolList() (connPoolList map[string]types.ConnPool, err error)
+	GetConnIdentList() (connIdentList []string, err error)
 }
 
 type SharedStateManageCtl interface {
@@ -46,6 +47,8 @@ type SharedState interface {
 
 type SharedGroupCtlGetter interface {
 	Get(group string) SharedState
+	Exists(group string) bool
+	Groups() []string
 	GetContext() context.Context
 }
 
@@ -85,6 +88,19 @@ func newSharedState(ctx context.Context) SharedState {
 		cancel,
 		generic.NewGenericSyncMap[string, types.ConnPoolCloser](),
 	}
+}
+
+func (i *implSharedState) GetConnIdentList() (connIdentList []string, err error) {
+	if err := stateCheckDone(i.ctx); err != nil {
+		return nil, errgen.ErrG.NewError(err, "already closed")
+	}
+	buf := make([]string, 0, 10)
+	i.connPool.Range(func(key string, value types.ConnPoolCloser) bool {
+		buf = generic.FixAppend(buf, key, 10)
+		return true
+	})
+
+	return buf, nil
 }
 
 func (i *implSharedState) ExistsConnPool(ident string) (is bool) {
@@ -237,6 +253,33 @@ func (s *implGroupSharedState) Get(group string) SharedState {
 	}
 
 	return nil
+}
+
+func (s *implGroupSharedState) Exists(group string) bool {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return false
+	}
+
+	_, exists := s.group.Load(group)
+	if exists {
+		return true
+	}
+
+	return false
+}
+
+func (s *implGroupSharedState) Groups() []string {
+	if err := stateCheckDone(s.ctx); err != nil {
+		return nil
+	}
+
+	buf := make([]string, 0, 10)
+	s.group.Range(func(key string, value SharedState) bool {
+		buf = generic.FixAppend(buf, key, 10)
+		return true
+	})
+
+	return buf
 }
 
 func (s *implGroupSharedState) Close() error {

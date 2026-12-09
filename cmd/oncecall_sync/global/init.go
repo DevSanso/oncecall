@@ -22,6 +22,7 @@ import (
 	"reflect"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	_ "net/http/pprof"
@@ -84,18 +85,32 @@ func init() {
 		}
 
 		logBaseName := ""
-		if *syncIdent == "" {
-			logBaseName = filepath.Base(procExec) + "." + *syncSystem + "." + strconv.Itoa(os.Getpid())
-		} else {
-			logBaseName = filepath.Base(procExec) + "." + *syncSystem + "." + *syncIdent + "." + strconv.Itoa(os.Getpid())
+		systemName := *syncSystem
+		identName := "_"
+		groupName := "_"
+
+		if syncIdent != nil {
+			identName = *syncIdent
 		}
+
+		if syncGroup != nil {
+			groupName = *syncGroup
+		}
+
+		logBaseName = strings.Join([]string{
+			filepath.Base(procExec),
+			systemName,
+			identName,
+			groupName,
+			strconv.Itoa(os.Getpid()),
+		}, ".")
 
 		dir := config.Config.Log.File.Dir
 		rotate := config.Config.Log.File.Rotate
 
-		log2.Log.Script = &log.ZapSugaredFileLoggerExtension{
+		log2.Log.Plan = &log.ZapSugaredFileLoggerExtension{
 			Dir:     dir,
-			Name:    logBaseName + ".script",
+			Name:    logBaseName + ".plan",
 			Level:   config.Config.Log.Level,
 			MaxSize: size,
 			BackUp:  rotate,
@@ -109,17 +124,9 @@ func init() {
 			BackUp:  rotate,
 		}
 
-		log2.Log.Manage = &log.ZapSugaredFileLoggerExtension{
+		log2.Log.Entry = &log.ZapSugaredFileLoggerExtension{
 			Dir:     dir,
-			Name:    logBaseName + ".manage",
-			Level:   config.Config.Log.Level,
-			MaxSize: size,
-			BackUp:  rotate,
-		}
-
-		log2.Log.Query = &log.ZapSugaredFileLoggerExtension{
-			Dir:     dir,
-			Name:    logBaseName + ".query",
+			Name:    logBaseName + ".entry",
 			Level:   config.Config.Log.Level,
 			MaxSize: size,
 			BackUp:  rotate,
@@ -132,19 +139,37 @@ func init() {
 			MaxSize: size,
 			BackUp:  rotate,
 		}
+
+		log2.Log.Process = &log.ZapSugaredFileLoggerExtension{
+			Dir:     dir,
+			Name:    logBaseName + ".process",
+			Level:   config.Config.Log.Level,
+			MaxSize: size,
+			BackUp:  rotate,
+		}
+
+		log2.Log.Misc = &log.ZapSugaredFileLoggerExtension{
+			Dir:     dir,
+			Name:    logBaseName + ".misc",
+			Level:   config.Config.Log.Level,
+			MaxSize: size,
+			BackUp:  rotate,
+		}
 	}
 
-	log2.Log.Manage.Info("init log success")
+	log2.Log.Entry.Info("init log success")
 	log2.Log.Conn.Info("init log success")
-	log2.Log.Script.Info("init log success")
-	log2.Log.Query.Info("init log success")
+	log2.Log.Plan.Info("init log success")
 	log2.Log.Gen.Info("init log success")
+	log2.Log.Process.Info("init log success")
+	log2.Log.Misc.Info("init log success")
 
 	_closer = append(_closer, log2.Log.Conn)
-	_closer = append(_closer, log2.Log.Script)
-	_closer = append(_closer, log2.Log.Query)
+	_closer = append(_closer, log2.Log.Plan)
 	_closer = append(_closer, log2.Log.Gen)
-	_closer = append(_closer, log2.Log.Manage)
+	_closer = append(_closer, log2.Log.Entry)
+	_closer = append(_closer, log2.Log.Process)
+	_closer = append(_closer, log2.Log.Misc)
 
 	var managePErr error
 	manage.ManageP, managePErr = connpool.NewConnPool(
@@ -158,7 +183,7 @@ func init() {
 		panic("Init :" + managePErr.Error())
 	}
 
-	log2.Log.Manage.Info("init success pool")
+	log2.Log.Entry.Info("init success pool")
 
 	_closer = append(_closer, manage.ManageP)
 	timeCtx, cancalFn := context.WithTimeout(context.Background(), time.Second*10)
@@ -169,7 +194,7 @@ func init() {
 		Args:          nil,
 		IsTransaction: false,
 	}); managePErr != nil {
-		log2.Log.Manage.Error("%s", errgen.ErrG.NewError(managePErr, "ping failed (%s)", config.Config.ManageDB.Ping).Error())
+		log2.Log.Entry.Error("%s", errgen.ErrG.NewError(managePErr, "ping failed (%s)", config.Config.ManageDB.Ping).Error())
 		GlobalClose()
 		panic("Init :" + managePErr.Error())
 	}
@@ -178,5 +203,5 @@ func init() {
 	config.SyncSystem = *syncSystem
 	config.SyncGroup = *syncGroup
 
-	log2.Log.Proc.Info("init all success")
+	log2.Log.Process.Info("init all success")
 }

@@ -1,10 +1,9 @@
 package entry
 
 import (
-	"maps"
 	"oncecall/appctx"
-	"oncecall/cmd/oncecall_sync/cfg"
 	"oncecall/cmd/oncecall_sync/entry/syncd"
+	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/global/log"
 	"oncecall/cmd/oncecall_sync/global/metric"
@@ -16,146 +15,158 @@ import (
 	"sync"
 
 	"oncecall/utils/generic"
-	"slices"
 )
 
-func syncdResetDbList(s state.SharedState, fetcher syncd.DbFetcher) error {
-	list, listErr := fetcher.DBList(s.GetContext())
-	if listErr != nil {
-		return errgen.ErrG.NewError(listErr, "get failed db list")
-	}
-
-	for ident, info := range list {
-		p, pErr := s.GetConnPool(ident)
-		if pErr != nil {
-			return errgen.ErrG.NewError(pErr, "get failed conn pool")
-		}
-
-		cmp := p.GetConfig()
-		if cmp.Server == info.Server && cmp.Name == info.Name {
-			continue
-		}
-		newP, newErr := connpool.NewConnPool(s.GetContext(), ident, info, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
-		if newErr != nil {
-			return errgen.ErrG.NewError(newErr, "new conn pool failed")
-		}
-		s.PushConnPool(ident, newP)
-	}
-
-	return nil
-}
-
-func syncdResetScriptPlan(s state.SharedState, private *syncd.PrivateState, ks []string, scriptList map[string]generic.Pair[[16]byte, cfg.PlanConfig]) {
-	/**private.PlanMap.Range(func(key string, _ syncd.PlanData) bool {
-		if !slices.Contains(ks, key) {
-			private.PlanMap.Delete(key)
-		}
-		return true
-	})
-
-	for _, k := range ks {
-		data := scriptList[k]
-		if already, is := private.PlanMap.Load(k); is {
-			if slices.Compare(already.Hash[:], data.First[:]) == 0 {
-				continue
-			}
-
-			_ = already.Plan.Close()
-			private.PlanMap.Delete(k)
-		}
-
-		sPlan := plan.NewScriptPlan(data.Second, s)
-		pState := plan.NewPlanState(s.GetContext(), state.NewIdentKey(config.SyncIdent, k),
-			len(data.Second.Plans.Read), data.Second.Option.PlanColsBufAlloc, data.Second.Option.PlanRowBufCap, data.Second.Option.PlanRowBufIdleTime)
-
-		private.PlanMap.Store(k, syncd.PlanData{
-			Hash:  data.First,
-			Plan:  sPlan,
-			State: pState,
-		})
-	}*/
-}
-
-func syncdResetScript(s state.SharedState, private *syncd.PrivateState, fetcher syncd.DbFetcher) error {
-	scriptList, listErr := fetcher.Script(s.GetContext())
-	if listErr != nil {
-		return errgen.ErrG.NewError(listErr, "get failed script list")
-	}
-
-	var ks []string = slices.Collect(maps.Keys(scriptList))
-	syncdResetScriptPlan(s, private, ks, scriptList)
-	return nil
-}
-
-func syncdBackground(self types.ConnPool, shared state.SharedStateManageCtl, private *syncd.PrivateState) {
-	/**for {
-		select {
-		case <-shared.GetContext().Done():
-			return
-		default:
-		}
-
-		private.PlanMap.Range(func(key string, v syncd.PlanData) bool {
-			ik := state.NewIdentKey(config.SyncIdent, key)
-			isRun, exists := shared.GetThreadState(ik)
-			if exists && isRun {
-				return true
-			}
-
-			go func() {
-				shared.SetRunningThreadState(ik)
-				err := v.Plan.Run(&v.State, true)
-				if err != nil {
-					frame := errlist.ErrG.NewError(err, "plan failed")
-					log.Log.Proc.Error("%s", frame)
-				}
-				shared.SetStopThreadState(ik)
-			}()
-
-			return true
-		})
-
-		utils.IntervalSleep(time.Second, time.Millisecond*10)
-	}*/
-}
-
 type SyncdEntryGlobal struct {
-	sharedGroup   state.SharedGroupCtl
-	private  *syncd.PrivateState
-	fetcher  syncd.DbFetcher
-	proc     syncd.ProcSync
-	syncOnce sync.Once
+	sharedGroup state.SharedGroupCtl
+	private     *syncd.PrivateState
+	fetcher     syncd.DbFetcher
+	proc        syncd.ProcSync
+	syncOnce    sync.Once
 
 	self types.ConnPoolCloser
 }
 
-func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
-	g.syncOnce.Do(func() {
-		g.sharedGroup = state.NewGroupSharedState(ctx)
-		g.private = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Proc)
-	    g.fetcher = syncd.NewDbFetcher()
-		g.proc = syncd.ProcSync{}
-	})
+func syncdPurgeConnAndGroup(list []vo.SyncdConnInfo, g *SyncdEntryGlobal) {
+	aliveGroup := g.sharedGroup.Groups()
 
-	selfConnInfo := g.fetcher.Self(ctx)
-	if ctx.IsErr() {
-		return
+	currentGroup := make([]string, 0, 10)
+	currentIdent := make(map[string][]string, 10)
+
+	for _, conn := range list {
+		currentGroup = generic.FixAppend(currentGroup, conn.Group, 10)
+		if _, exists := currentIdent[conn.Ident]; !exists {
+			currentIdent[conn.Ident] = make([]string, 0, 10)
+		}
+		currentIdent[conn.Ident] = generic.FixAppend(currentIdent[conn.Ident], conn.Ident, 10)
 	}
 
-	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, selfConnInfo, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
-	if selfConnErr != nil {
-		ctx.InsertMsg(selfConnErr, appctx.CustomContextMsg{
+	deleteGroup := generic.Difference(currentGroup, aliveGroup)
+
+	for _, delG := range deleteGroup {
+		g.sharedGroup.Delete(delG)
+	}
+
+	for _, curG := range currentGroup {
+		if !g.sharedGroup.Exists(curG) {
+			continue
+		}
+
+		purgeG := g.sharedGroup.Get(curG)
+		existC, existGetErr := purgeG.GetConnIdentList()
+		if existGetErr != nil {
+
+		}
+		deleteIdent := generic.Difference(currentIdent[curG], existC)
+		for _, delConn := range deleteIdent {
+			purgeG.PopConnPool(delConn)
+		}
+	}
+}
+func syncdResetConnList(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
+	fetcher := g.fetcher
+
+	list, connListErr := fetcher.ConnList(ctx)
+	if connListErr != nil {
+		ctx.InsertMsg(connListErr, appctx.CustomContextMsg{
 			Target: msg.SYNC_TAGET,
-			Code:   msg.SYNC___SYNCD_GET_FAILED_SELF_POOL,
+			Code:   msg.SYNC___SYNCD_DBFETCHER_FAILED,
 		}, appctx.CustomContextLogFormat{
-			Fmt:  "system = %s , ident = %s",
-			Args: []any{config.SyncSystem, config.SyncIdent},
+			Fmt: "ConnList Fetch Failed",
 		})
 		return
 	}
 
-	listConnInfo := gSyncFetcher.DBList(ctx)
+	syncdPurgeConnAndGroup(list, g)
+
+	errIdent := make([]string, 0, 10)
+
+	for _, conn := range list {
+		if !g.sharedGroup.Exists(conn.Group) {
+			g.sharedGroup.Create(conn.Group)
+		}
+
+		createG := g.sharedGroup.Get(conn.Group)
+		err := createG.PushConnPool(conn.Ident, conn.Info, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+		if err != nil {
+			errIdent = append(errIdent, conn.Ident)
+			log.Log.Misc.Error(err.Error())
+		}
+	}
+
+	if len(errIdent) > 0 {
+		ctx.InsertMsg(nil, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code:   msg.SYNC___SYNCD_LOAD_FAILED_NEW_CONN,
+		}, appctx.CustomContextLogFormat{
+			Fmt: "Conn Create Failed, list[%v]",
+			Args: []any{errIdent},
+		})
+	}
+
+}
+
+func syncdCreateSelfConn(ctx *appctx.CustomContext, conf types.ConnConfig) (types.ConnPoolCloser, error) {
+	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, conf, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+	if selfConnErr != nil {
+		return nil, errgen.ErrG.NewError(selfConnErr, "create failed self conn")
+	}
+	return selfConn, nil
+}
+
+func syncdChkMasterProcAlive(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
+	if g.proc.IsParentRunning() {
+		ctx.InsertMsg(nil, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code:   msg.SYNC___SYNCD_MASTER_PROCESS_DOWN,
+		}, appctx.CustomContextLogFormat{
+			Fmt:  "system = %s",
+			Args: []any{config.SyncSystem},
+		})
+	}
+}
+
+func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
+	var initErr error = nil
+
+	g.syncOnce.Do(func() {
+		selfConnInfo, selfErr := g.fetcher.Self(ctx)
+		if selfErr != nil {
+			initErr = errgen.ErrG.NewCriticalError(selfErr, "self conn get info failed")
+			return
+		}
+
+		selfConn, selfConnErr := syncdCreateSelfConn(ctx, selfConnInfo.Info)
+		if selfConnErr != nil {
+			initErr = errgen.ErrG.NewCriticalError(selfConnErr, "create self conn failed")
+			return
+		}
+		g.self = selfConn
+		g.sharedGroup = state.NewGroupSharedState(ctx)
+		g.private = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Process)
+		g.fetcher = syncd.NewDbFetcher()
+		g.proc = syncd.ProcSync{}
+	})
+
+	if initErr != nil {
+		ctx.InsertMsg(initErr, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code:   msg.SYNC___SYNCD_SELFCONN_LOAD_FAILED,
+		}, appctx.CustomContextLogFormat{
+			Fmt:  "group = %s, ident = %s",
+			Args: []any{config.SyncGroup, config.SyncIdent},
+		})
+		return
+	}
+
+	syncdChkMasterProcAlive(ctx, g)
 	if ctx.IsErr() {
 		return
 	}
+
+	syncdResetConnList(ctx, g)
+	if ctx.IsErr() {
+		return
+	}
+
 }

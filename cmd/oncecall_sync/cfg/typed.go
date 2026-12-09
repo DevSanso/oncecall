@@ -61,13 +61,13 @@ type GroupPlanConfig struct {
 		Sec int `toml:"sec"`
 	} `toml:"interval"`
 
-	IsSerial bool `toml:"is_serial"`
-	Group string `toml:"group"`
+	IsSerial bool   `toml:"is_serial"`
+	Group    string `toml:"group"`
 
-	Filter * struct {
-		Query string `toml:"query"`
-		IsManager bool `toml:"is_manager"`
-		Ident *string `toml:"ident"`
+	Filter *struct {
+		Query     string  `toml:"query"`
+		IsManager bool    `toml:"is_manager"`
+		Ident     *string `toml:"ident"`
 	} `toml:"filter"`
 
 	Init *struct {
@@ -78,13 +78,13 @@ type GroupPlanConfig struct {
 
 		Group []struct {
 			Query        string `toml:"query"`
-			TriggerQuery string   `toml:"trigger"`
+			TriggerQuery string `toml:"trigger"`
 		} `toml:"group"`
 	} `toml:"init"`
 
 	Plans struct {
 		Read []struct {
-			ReadPlan  ScriptQueryPlan `toml:"read_plan"`
+			ReadPlan ScriptQueryPlan `toml:"read_plan"`
 		} `toml:"read"`
 		Sync ScriptQueryPlan `toml:"sync"`
 	} `toml:"plan"`
@@ -133,7 +133,7 @@ type ProcessConfig struct {
 				} `toml:"manage"`
 				Sync struct {
 					SelfConnInfo string `toml:"self_conn_info"`
-					DbList       string `toml:"db_list"`
+					ConnList     string `toml:"conn_list"`
 					DbOption     string `toml:"db_option"`
 					Script       string `toml:"script"`
 				} `toml:"sync"`
@@ -202,7 +202,7 @@ var (
 					} `toml:"manage"`
 					Sync struct {
 						SelfConnInfo string `toml:"self_conn_info"`
-						DbList       string `toml:"db_list"`
+						ConnList     string `toml:"conn_list"`
 						DbOption     string `toml:"db_option"`
 						Script       string `toml:"script"`
 					} `toml:"sync"`
@@ -216,7 +216,7 @@ var (
 					} `toml:"manage"`
 					Sync struct {
 						SelfConnInfo string `toml:"self_conn_info"`
-						DbList       string `toml:"db_list"`
+						ConnList     string `toml:"conn_list"`
 						DbOption     string `toml:"db_option"`
 						Script       string `toml:"script"`
 					} `toml:"sync"`
@@ -228,27 +228,24 @@ var (
 					} `toml:"manage"`
 					Sync struct {
 						SelfConnInfo string `toml:"self_conn_info"`
-						DbList       string `toml:"db_list"`
+						ConnList     string `toml:"conn_list"`
 						DbOption     string `toml:"db_option"`
 						Script       string `toml:"script"`
 					} `toml:"sync"`
 				}{
 					Manage: struct {
 						DbSyncList string `toml:"db_sync_list"`
-					}{DbSyncList: "SELECT db_uuid FROM db_list where is_enable = true"},
+					}{DbSyncList: "SELECT db_uuid, db_group FROM conn_list where is_enable = true and system = $1 "},
 					Sync: struct {
 						SelfConnInfo string `toml:"self_conn_info"`
-						DbList       string `toml:"db_list"`
+						ConnList     string `toml:"conn_list"`
 						DbOption     string `toml:"db_option"`
 						Script       string `toml:"script"`
 					}{
-						SelfConnInfo: "SELECT * FROM db_list where db_uuid = $1 and is_enable = true",
-						DbList:       "SELECT * FROM db_list where is_enable = true and system = $1 and db_uuid != $2",
-						DbOption:     `SELECT opt.db_uuid, opt."key", opt.value FROM db_option opt where exists db_uuid = $1`,
-						Script: `SELECT s.script_name, s.script_data 
-						from scripts s join db_script_link link 
-						    on s.script_name = link.script_name 
-						where link.db_uuid = $1`,
+						SelfConnInfo: "SELECT * FROM conn_list where system = $1 and group = $2 and db_uuid = $3 and is_enable = true",
+						ConnList:     "SELECT * FROM conn_list where system = $1 and is_enable = true",
+						DbOption:     `SELECT opt.db_uuid, opt."key", opt.value FROM db_option opt where system = $1 and group = $1 and db_uuid = $2`,
+						Script:       `SELECT hashtextextended(s.script_data, 0)::BIGINT ,s.script_name, s.script_data from scripts where system = $1  and is_enable = true `,
 					},
 				},
 			},

@@ -27,7 +27,7 @@ type SimplePoolExtension[T io.Closer, R any] struct {
 	useCnt       atomic.Int32
 	accErrCnt    atomic.Int64
 	realMaxCnt   int
-	chanPushLock sync.Mutex
+	connMetricLock sync.Mutex
 }
 
 func (u *SimplePoolExtension[T, R]) gen() (T, error) {
@@ -79,19 +79,30 @@ func (u *SimplePoolExtension[T, R]) Use(useFn func(data T) (R, error)) (ret R, e
 	select {
 	case item = <-u.chanPool:
 	default:
+		u.connMetricLock.Lock()
+		currAllocCnt := len(u.chanPool) + int(u.useCnt.Load())
+		if u.realMaxCnt == currAllocCnt {
+			u.connMetricLock.Unlock()
+			return ret, errgen.ErrG.NewError(nil,  "SimplePoolExtension[%s] is use full [%d]", u.Name, u.realMaxCnt)
+		} else if u.realMaxCnt < currAllocCnt {
+			u.connMetricLock.Unlock()
+			return ret, errgen.ErrG.NewCriticalError(nil, "SimplePoolExtension[%s] is overflow maxCnt [%d > %d]", u.Name, currAllocCnt, u.realMaxCnt)
+		}
 		item, err = u.gen()
 		if err != nil {
 			u.accErrCnt.Add(1)
 			u.Metric.Assignment(u.Name, poolExtensionImplMetricAccErrKey, float64(u.accErrCnt.Load()))
+			u.connMetricLock.Unlock()
 			return ret, errgen.ErrG.NewError(err, "use, gen failed")
 		}
-	}
 
-	u.useCnt.Add(1)
-	u.Metric.Assignments(u.Name, map[string]float64{
-		poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
-		poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
-	})
+		u.useCnt.Add(1)
+		u.Metric.Assignments(u.Name, map[string]float64{
+			poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
+			poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
+		})
+		u.connMetricLock.Unlock()
+	}
 
 	ret, useErr := useFn(item)
 
@@ -114,7 +125,7 @@ func (u *SimplePoolExtension[T, R]) Use(useFn func(data T) (R, error)) (ret R, e
 
 	if !u.isClose.Load() {
 
-		u.chanPushLock.Lock()
+		u.connMetricLock.Lock()
 		if len(u.chanPool) < u.realMaxCnt {
 			u.chanPool <- item
 		} else {
@@ -124,7 +135,7 @@ func (u *SimplePoolExtension[T, R]) Use(useFn func(data T) (R, error)) (ret R, e
 			poolExtensionImplMetricIdleKey: float64(len(u.chanPool)),
 			poolExtensionImplMetricUseKey:  float64(u.useCnt.Load()),
 		})
-		u.chanPushLock.Unlock()
+		u.connMetricLock.Unlock()
 	}
 	return
 }

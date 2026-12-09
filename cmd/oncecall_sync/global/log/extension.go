@@ -6,11 +6,11 @@ import (
 
 var (
 	Log struct {
-		Conn   log.LoggerExtension[any]
-		Script log.LoggerExtension[any]
-		Manage log.LoggerExtension[any]
-		Query  log.LoggerExtension[any]
-		Gen    log.LoggerExtension[any]
-		Proc   log.LoggerExtension[any]
+		Conn    log.LoggerExtension[any]
+		Plan    log.LoggerExtension[any]
+		Entry   log.LoggerExtension[any]
+		Gen     log.LoggerExtension[any]
+		Process log.LoggerExtension[any]
+		Misc    log.LoggerExtension[any]
 	}
 )

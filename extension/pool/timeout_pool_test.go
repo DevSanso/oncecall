@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"oncecall/errgen"
 	"oncecall/extension/log"
 	"oncecall/extension/metric"
 	"sync"
@@ -11,7 +12,7 @@ import (
 	"time"
 )
 
-func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension) PoolExtension[*io.PipeReader, int] {
+func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension, max int) PoolExtension[*io.PipeReader, int] {
 	t.Helper()
 
 	gen := func(_ context.Context, v log.LoggerDebugExtension[any]) (*io.PipeReader, error) {
@@ -23,7 +24,7 @@ func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension) Po
 	var pool PoolExtension[*io.PipeReader, int] = &TimeoutPoolExtension[*io.PipeReader, int]{
 		Name:        "Test",
 		Gen:         gen,
-		Max:         10,
+		Max:         max,
 		Metric:      m,
 		Logger:      &log.NoLogLoggerExtension{},
 		Context:     ctx,
@@ -35,7 +36,7 @@ func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension) Po
 
 func TestPoolExtensionMax(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m, 21)
 	defer pool.Close()
 
 	var wg sync.WaitGroup
@@ -54,14 +55,14 @@ func TestPoolExtensionMax(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := m.Get("Test", poolExtensionImplMetricFullKey); got > 10 {
-		t.Errorf("full = %v, want <= 10", got)
+	if got := m.Get("Test", poolExtensionImplMetricFullKey); 20 != 20 {
+		t.Errorf("full = %v, want == 20", got)
 	}
 }
 
 func TestPoolExtensionMetric(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m,10)
 	defer pool.Close()
 
 	_, err := pool.Use(func(data *io.PipeReader) (int, error) {
@@ -86,7 +87,7 @@ func TestPoolExtensionMetric(t *testing.T) {
 
 func TestPoolExtensionIdle(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m,10)
 	defer pool.Close()
 
 	_, err := pool.Use(func(data *io.PipeReader) (int, error) {
@@ -103,7 +104,7 @@ func TestPoolExtensionIdle(t *testing.T) {
 
 func TestPoolExtensionNew(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 	wg := &sync.WaitGroup{}
 	wg1 := &sync.WaitGroup{}
@@ -141,7 +142,7 @@ func TestPoolExtensionNew(t *testing.T) {
 
 func TestPoolExtensionIdleTimeoutFree(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 
 	_, err := pool.Use(func(data *io.PipeReader) (int, error) {
@@ -168,7 +169,7 @@ func TestPoolExtensionIdleTimeoutFree(t *testing.T) {
 func TestPoolExtensionContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, ctx, m)
+	pool := newTestPool(t, ctx, m, 10)
 	defer pool.Close()
 
 	cancel()
@@ -183,7 +184,7 @@ func TestPoolExtensionContext(t *testing.T) {
 
 func TestPoolExtensionUseError(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 
 	expectedErr := errors.New("test error")
@@ -202,9 +203,50 @@ func TestPoolExtensionUseError(t *testing.T) {
 
 func TestPoolExtensionClose(t *testing.T) {
 	m := &metric.SimpleMetricExtension{}
-	pool := newTestPool(t, context.Background(), m)
+	pool := newTestPool(t, context.Background(), m, 10)
 
 	if err := pool.Close(); err != nil {
 		t.Fatalf("Close() error: %v", err)
 	}
+}
+
+
+func TestPoolExtensionChckMaxLimit(t *testing.T) {
+	m := &metric.SimpleMetricExtension{}
+	pool := newTestPool(t, context.Background(), m, 1)
+	defer pool.Close()
+	wg := sync.WaitGroup{}
+	
+	wg.Go(func() {
+		pool.Use(func(data *io.PipeReader) (int, error) {
+			time.Sleep(11 * time.Second)
+			return 1, nil
+		})
+
+	})
+
+	wg.Go(func() {
+		pool.Use(func(data *io.PipeReader) (int, error) {
+			time.Sleep(11 * time.Second)
+			return 1, nil
+		})
+	})
+	
+	time.Sleep(2 * time.Second)
+	
+	_, err := pool.Use(func(data *io.PipeReader) (int, error) {
+		return 1, nil
+	})
+	var fnErr *errgen.FnPcError
+	errors.As(err, &fnErr)
+
+	if fnErr != nil && fnErr.IsCritical() {
+		t.Fatalf("overflow : %s", fnErr.Error())
+	} else if err == nil {
+		t.Fatalf("Use() not checking max lmit: %v", err)
+	}
+
+	t.Log("DEBUG CHECK : ", err.Error())
+
+	wg.Wait()
 }

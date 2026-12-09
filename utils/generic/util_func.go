@@ -3,7 +3,7 @@ package generic
 import "slices"
 
 func Difference[T comparable](existing, incoming []T) []T {
-	result := make([]T, 0)
+	result := make([]T, 0, len(existing))
 
 	for _, v := range incoming {
 		found := slices.Contains(existing, v)
@@ -14,6 +14,22 @@ func Difference[T comparable](existing, incoming []T) []T {
 	}
 
 	return result
+}
+
+func HasIntersection[T comparable](a, b []T) bool {
+	set := make(map[T]struct{}, len(a))
+
+	for _, v := range a {
+		set[v] = struct{}{}
+	}
+
+	for _, v := range b {
+		if _, exists := set[v]; exists {
+			return true
+		}
+	}
+
+	return false
 }
 
 func ArrayFlatten[T any](src [][]T) []T {

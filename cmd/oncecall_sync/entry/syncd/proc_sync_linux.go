@@ -14,6 +14,10 @@ func (p *ProcSync) IsParentRunning() bool {
 		return false
 	}
 
+	if ppid == 1 {
+		return false
+	}
+
 	data, err := os.ReadFile(
 		"/proc/" + strconv.Itoa(ppid) + "/stat",
 	)
