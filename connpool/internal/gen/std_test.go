@@ -3,8 +3,13 @@ package gen
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"oncecall/extension/log"
+	"oncecall/utils/generic"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"oncecall/connpool/types"
 )
@@ -297,4 +302,186 @@ func TestStdSqlDuckDB(t *testing.T) {
 	if data[0][0] != int32(1) {
 		t.Errorf("expected 1, got %d", data[0][0])
 	}
+}
+
+func TestDuckdbLongInsertData(t *testing.T) {
+	const maxData = 10000
+	g, err := NewStdGenerator(types.ConnConfig{
+		DBType: "duckdb",
+		Name:   ":memory:",
+	}, &log.NoLogLoggerExtension{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, cErr := g.Gen(context.Background(), &log.NoLogLoggerExtension{})
+	if cErr != nil {
+		t.Fatal(cErr)
+	}
+
+	eErr := conn.RunExecute(context.Background(), &types.ExecArgs{
+		Query: `create table data(
+			id int, 
+			timestamp_data varchar(32), 
+			addr varchar(100), 
+			rand_int_str varchar(10), 
+			hash_val varchar(128),
+			rand_int1 varchar(10),
+			rand_int2 varchar(10),
+			rand_f1 varchar(10),
+			rand_f2 varchar(10),
+			rand_f3 varchar(10),
+			text_data TEXT
+			)`,
+		IsTransaction: true,
+	})
+	if eErr != nil {
+		t.Fatal(eErr)
+	}
+
+	var randomString = func(n int) string {
+		const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = charset[rand.Intn(len(charset))]
+		}
+		return string(b)
+	}
+
+	var data []any = make([]any, 0, 10000)
+
+	for idx := range maxData {
+		timestamp := time.Now().Format(time.RFC1123Z)
+		data = generic.FixAppend(data, any(idx), 10000)
+		data = generic.FixAppend(data, any(timestamp), 10000)
+		data = generic.FixAppend(data, any("localhost"), 10000)
+		data = generic.FixAppend(data, any(strconv.Itoa(rand.Int())), 10000)
+		data = generic.FixAppend(data, any(randomString(128)), 10000)
+		data = generic.FixAppend(data, any(rand.Int()), 10000)
+		data = generic.FixAppend(data, any(rand.Int()), 10000)
+		data = generic.FixAppend(data, any(rand.Float64()), 10000)
+		data = generic.FixAppend(data, any(rand.Float64()), 10000)
+		data = generic.FixAppend(data, any(rand.Float64()), 10000)
+		data = generic.FixAppend(data, any(randomString(1000)), 10000)
+	}
+
+	var bindCreate = func() string {
+		template := "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+		var buf strings.Builder
+
+		for idx := range maxData {
+			buf.WriteString(template)
+			if idx < maxData-1 {
+				buf.WriteString(",")
+			}
+		}
+
+		return buf.String()
+	}
+	t1 := time.Now()
+	execErr := conn.RunExecute(context.Background(), &types.ExecArgs{
+		Query: fmt.Sprintf(`
+		INSERT INTO data (
+	    id,
+	    timestamp_data,
+	    addr,
+	    rand_int_str,
+	    hash_val,
+	    rand_int1,
+	    rand_int2,
+	    rand_f1,
+	    rand_f2,
+	    rand_f3,
+	    text_data
+			)
+			VALUES %s
+		`, bindCreate()),
+		Args:          [][]any{data},
+		IsTransaction: true,
+	})
+	t2 := time.Now()
+
+	t.Log(fmt.Sprintf("Insert Epel : %f", t2.Sub(t1).Seconds()))
+
+	if execErr != nil {
+		t.Fatal(execErr)
+	}
+}
+
+func TestDuckdbLongSelectFetchData(t *testing.T) {
+	const selectQ = `
+SELECT
+	i AS id,
+	md5(random()::VARCHAR || i::VARCHAR) AS id_hash,
+	(random() * 100000)::INT AS subid,
+	(
+		SELECT string_agg(
+			substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+				   (random() * 62)::INT + 1, 1),
+			''
+		)
+		FROM range(400)
+	) AS detail,
+								(random() * 100000)::INT AS subid,
+	(
+		SELECT string_agg(
+			substr('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+				   (random() * 62)::INT + 1, 1),
+			''
+		)
+		FROM range(400)
+	) AS detail1
+FROM range(1000000) t(i)`
+
+	g, err := NewStdGenerator(types.ConnConfig{
+		DBType: "duckdb",
+		Name:   ":memory:",
+	}, &log.NoLogLoggerExtension{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, cErr := g.Gen(context.Background(), &log.NoLogLoggerExtension{})
+	if cErr != nil {
+		t.Fatal(cErr)
+	}
+
+	t1 := time.Now()
+	data, _, _, serr := conn.RunQuery(context.Background(), &types.QueryArgs{
+		Query: selectQ,
+	})
+	if serr != nil {
+		t.Fatal(serr)
+	}
+	var temp = 0
+	for range data {
+		temp += 1
+	}
+	t2 := time.Now()
+
+	t.Log(fmt.Sprintf("All Select : %f", t2.Sub(t1).Seconds()))
+
+	g1, err1 := NewStdGenerator(types.ConnConfig{
+		DBType: "duckdb",
+		Name:   ":memory:",
+	}, &log.NoLogLoggerExtension{})
+	if err1 != nil {
+		t.Fatal(err1)
+	}
+	conn1, cErr1 := g1.Gen(context.Background(), &log.NoLogLoggerExtension{})
+	if cErr1 != nil {
+		t.Fatal(cErr1)
+	}
+	temp = 0
+	t1 = time.Now()
+	serr = conn1.RunFetch(context.Background(), &types.FetchArgs{
+		Query: selectQ,
+	}, func(rows []any, name []string, ty []types.ConnPoolColType) error {
+		temp += 1
+		return nil
+	})
+	if serr != nil {
+		t.Fatal(serr)
+	}
+	t2 = time.Now()
+
+	t.Log(fmt.Sprintf("Fetch Select : %f", t2.Sub(t1).Seconds()))
 }

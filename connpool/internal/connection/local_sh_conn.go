@@ -82,6 +82,24 @@ func NewLocalShConn(isInteractive bool, execPath, outputSplitChar, outputNewline
 
 }
 
+func (l *localShConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	rows, name, ty, err := l.RunQuery(ctx, &types.QueryArgs{
+		Query: arg.Query,
+		Args:  arg.Args,
+	})
+	if err != nil {
+		return errgen.ErrG.NewError(err, "run query fetch failed : %s", arg.Query)
+	}
+
+	for _, row := range rows {
+		if callbackErr := callback(row, name, ty); callbackErr != nil {
+			return errgen.ErrG.NewError(callbackErr, "callback failed : %s", arg.Query)
+		}
+	}
+
+	return nil
+}
+
 func (l *localShConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	if l.isCloseFlag.Load() {
 		return errgen.ErrG.NewError(nil, "exec closed : %s", l.interactive.proc.Path)

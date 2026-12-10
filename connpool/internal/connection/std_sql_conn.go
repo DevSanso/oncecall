@@ -133,12 +133,8 @@ func (s *stdSqlConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error 
 	return nil
 }
 
-func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+func (s *stdSqlConn) preloadRunQuery(ctx context.Context, arg *types.QueryArgs) (sqlR *sql.Rows, colType []types.ConnPoolColType, colName []string, err error) {
 	conn := s.conn
-
-	if arg.IsTransaction {
-		return nil, nil, nil, errgen.ErrG.NewError(nil, "exec sql transcation not support")
-	}
 
 	var r *sql.Rows = nil
 	if arg.Args != nil && len(arg.Args) > 0 {
@@ -156,16 +152,15 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 			return nil, nil, nil, errgen.ErrG.NewError(retErr, "exec sql(no args) query failed")
 		}
 	}
-	defer r.Close()
 
 	cType, colErr := r.ColumnTypes()
 	if colErr != nil {
+		r.Close()
 		return nil, nil, nil, errgen.ErrG.NewError(colErr, "can't get column type")
 	}
 
-	ret := make([][]any, 0, 10)
-	isFrist := false
 	tyBuf := make([]types.ConnPoolColType, len(cType))
+	name := make([]string, len(cType))
 
 	for cIdx := range cType {
 		dType := cType[cIdx].DatabaseTypeName()
@@ -180,15 +175,79 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 		} else if s.isTypeBytes(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeBytes
 		} else {
+			r.Close()
 			return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type,type:%s", dType)
 		}
+
+		name[cIdx] = cType[cIdx].Name()
 	}
-	
-	for r.Next() {
-		rowD := make([]any, len(cType))
-		if !isFrist {
-			name = make([]string, len(cType))
+
+	return r, tyBuf, name, nil
+}
+
+func (s *stdSqlConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	r, tyBuf, colName, preloadErr := s.preloadRunQuery(ctx, &types.QueryArgs{
+		Query: arg.Query,
+		Args:  arg.Args,
+	})
+
+	if preloadErr != nil {
+		return errgen.ErrG.NewError(preloadErr, "query run error")
+	}
+	defer r.Close()
+
+	rowD := make([]any, len(tyBuf))
+	for idx := range len(tyBuf) {
+		if tyBuf[idx] == types.ConnPoolColTypeFloat64 {
+			rowD[idx] = 0.0
+		} else if tyBuf[idx] == types.ConnPoolColTypeInt {
+			rowD[idx] = int(0)
+		} else if tyBuf[idx] == types.ConnPoolColTypeBigInt {
+			rowD[idx] = int64(0)
+		} else if tyBuf[idx] == types.ConnPoolColTypeText {
+			rowD[idx] = ""
+		} else if tyBuf[idx] == types.ConnPoolColTypeBytes {
+			rowD[idx] = sql.RawBytes{}
+		} else {
+			return errgen.ErrG.NewError(nil, "not support type,type:%s", tyBuf[idx])
 		}
+	}
+	retP := make([]any, len(tyBuf))
+	for idx := range len(tyBuf) {
+		retP[idx] = &rowD[idx]
+	}
+
+	for r.Next() {
+		if scanErr := r.Scan(retP...); scanErr != nil {
+			for idx := range retP {
+				retP[idx] = nil
+			}
+			return errgen.ErrG.NewError(scanErr, "exec sql scan failed,")
+		}
+
+		if err := callback(rowD, colName, tyBuf); err != nil {
+			return errgen.ErrG.NewError(err, "exec sql callback func failed")
+		}
+	}
+
+	return nil
+}
+
+func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
+
+	if arg.IsTransaction {
+		return nil, nil, nil, errgen.ErrG.NewError(nil, "exec sql transcation not support")
+	}
+
+	r, tyBuf, colName, preloadErr := s.preloadRunQuery(ctx, arg)
+	if preloadErr != nil {
+		return nil, nil, nil, errgen.ErrG.NewError(preloadErr, "query run error")
+	}
+	defer r.Close()
+
+	ret := make([][]any, 0, 10)
+	for r.Next() {
+		rowD := make([]any, len(tyBuf))
 
 		for idx := range len(tyBuf) {
 
@@ -205,28 +264,22 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 			} else {
 				return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type,type:%s", tyBuf[idx])
 			}
-
-			if !isFrist {
-				name[idx] = cType[idx].Name()
-			}
 		}
-		isFrist = true
 
-		retP := make([]any, len(cType))
-		for idx := range len(cType) {
+		retP := make([]any, len(tyBuf))
+		for idx := range len(tyBuf) {
 			retP[idx] = &rowD[idx]
 		}
 
 		if scanErr := r.Scan(retP...); scanErr != nil {
 			for idx := range retP {
-				retP[idx] = 0
+				retP[idx] = nil
 			}
 			return nil, nil, nil, errgen.ErrG.NewError(scanErr, "exec sql scan failed,")
 		}
-
 		ret = generic.FixAppend(ret, rowD, 1000)
 	}
-	return ret, name, tyBuf, nil
+	return ret, colName, tyBuf, nil
 }
 
 func (s *stdSqlConn) Close() error {

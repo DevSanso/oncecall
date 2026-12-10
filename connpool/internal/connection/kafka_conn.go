@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
 
@@ -42,6 +43,25 @@ func (k *kafkaConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	if err != nil {
 		return errgen.ErrG.NewError(err, "write data failed")
 	}
+	return nil
+}
+
+func (k *kafkaConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	rows, name, ty, err := k.RunQuery(ctx, &types.QueryArgs{
+		Query: arg.Query,
+		Args:  arg.Args,
+	})
+
+	if err != nil {
+		return errgen.ErrG.NewError(err, fmt.Sprintf("kafka query failed %s", arg.Query))
+	}
+
+	for _, row := range rows {
+		if callbackErr := callback(row, name, ty); callbackErr != nil {
+			return errgen.ErrG.NewError(callbackErr, "callback failed : %s", arg.Query)
+		}
+	}
+
 	return nil
 }
 
@@ -198,16 +218,16 @@ func (k *kafkaConn) ReadData(ctx context.Context, topicName string, count int, o
 	}
 
 	return data, []string{
-			"timestamp",
-			"topic",
-			"partition",
-			"key",
-			"value",
-		}, []types.ConnPoolColType{
-			types.ConnPoolColTypeBigInt,
-			types.ConnPoolColTypeText,
-			types.ConnPoolColTypeInt,
-			types.ConnPoolColTypeBytes,
-			types.ConnPoolColTypeBytes,
-		}, currentOffset, nil
+		"timestamp",
+		"topic",
+		"partition",
+		"key",
+		"value",
+	}, []types.ConnPoolColType{
+		types.ConnPoolColTypeBigInt,
+		types.ConnPoolColTypeText,
+		types.ConnPoolColTypeInt,
+		types.ConnPoolColTypeBytes,
+		types.ConnPoolColTypeBytes,
+	}, currentOffset, nil
 }

@@ -434,6 +434,87 @@ func (o *ODBCFfi) Query(
 	return rows, names, ty, nil
 }
 
+func (o *ODBCFfi) Fetch(
+	query string,
+	params []any,
+	callback func(row []any, name []string, ty []types.ConnPoolColType) error,
+) error {
+	stmt, err := o.newStatement()
+	if err != nil {
+		return err
+	}
+	defer C.SQLFreeHandle(C.SQL_HANDLE_STMT, C.SQLHANDLE(stmt))
+
+	cs := C.CString(query)
+	defer C.free(unsafe.Pointer(cs))
+
+	var bound []*boundValue
+	defer func() {
+		for _, b := range bound {
+			b.free()
+		}
+	}()
+
+	if len(params) == 0 {
+		rc := C.oncecall_go_odbc_sql_exec(stmt, cs, C.SQLINTEGER(len(query)))
+		if !o.ok(rc) {
+			return o.diag(C.SQL_HANDLE_STMT, C.SQLHANDLE(stmt), "SQLExecDirect")
+		}
+	} else {
+		rc := C.SQLPrepare(stmt, (*C.SQLCHAR)(unsafe.Pointer(cs)), C.SQLINTEGER(len(query)))
+		if !o.ok(rc) {
+			return o.diag(C.SQL_HANDLE_STMT, C.SQLHANDLE(stmt), "SQLPrepare")
+		}
+
+		for i, v := range params {
+			b, err := o.bind(stmt, i+1, v)
+			if err != nil {
+				return err
+			}
+			bound = append(bound, b)
+		}
+
+		rc = C.SQLExecute(stmt)
+		if !o.ok(rc) {
+			return o.diag(C.SQL_HANDLE_STMT, C.SQLHANDLE(stmt), "SQLExecute")
+		}
+	}
+
+	names, err := o.columnNames(stmt)
+	if err != nil {
+		return err
+	}
+
+	ty := make([]types.ConnPoolColType, len(names))
+
+	for {
+		rc := C.SQLFetch(stmt)
+		if rc == C.SQL_NO_DATA {
+			break
+		}
+		if !o.ok(rc) {
+			return o.diag(C.SQL_HANDLE_STMT, C.SQLHANDLE(stmt), "SQLFetch")
+		}
+
+		row := make([]any, len(names))
+
+		for i := range names {
+			v, t, err := o.readColumn(stmt, i+1)
+			if err != nil {
+				return err
+			}
+			row[i] = v
+			ty[i] = t
+		}
+
+		if callbackErr := callback(row, names, ty); callbackErr != nil {
+			return errgen.ErrG.NewError(callbackErr, "ODBCFfi callback error")
+		}
+	}
+
+	return nil
+}
+
 func (o *ODBCFfi) columnNames(stmt C.SQLHSTMT) ([]string, error) {
 	var count C.SQLSMALLINT
 	rc := C.SQLNumResultCols(stmt, &count)

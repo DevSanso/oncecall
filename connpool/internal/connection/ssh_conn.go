@@ -27,7 +27,23 @@ func (s *sshConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	}
 	return nil
 }
+func (s *sshConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	data, name, ty, err := s.RunQuery(ctx, &types.QueryArgs{
+		Query: arg.Query,
+		Args: arg.Args,
+	})
+	if err != nil {
+		return errgen.ErrG.NewError(err, "run query failed")
+	}
 
+	for idx := range data {
+		if err = callback(data[idx], name, ty); err != nil{
+			return errgen.ErrG.NewError(err, "run fetch callback failed")
+		}
+	}
+
+	return nil
+}
 func (s *sshConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	var b bytes.Buffer
 	var errB bytes.Buffer

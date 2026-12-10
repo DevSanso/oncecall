@@ -17,6 +17,11 @@ type QueryArgs struct {
 	IsTransaction bool
 }
 
+type FetchArgs struct {
+	Query         string
+	Args          []any
+}
+
 type ConnConfig struct {
 	DBType string `toml:"db_type"`
 	Name   string `toml:"name"`
@@ -46,12 +51,14 @@ const (
 type Conn interface {
 	RunExecute(ctx context.Context, arg *ExecArgs) error
 	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType,  err error)
+	RunFetch(ctx context.Context, arg *FetchArgs, callback func(rows []any, name []string, ty []ConnPoolColType) error) error
 	io.Closer
 }
 
 type ConnPool interface {
 	RunExecute(ctx context.Context, arg *ExecArgs) error
 	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType, err error)
+	RunFetch(ctx context.Context, arg *FetchArgs, callback func(rows []any, name []string, ty []ConnPoolColType) error) error
 	GetConfig() ConnConfig
 }
 

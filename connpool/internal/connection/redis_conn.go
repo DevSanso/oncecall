@@ -65,7 +65,25 @@ func (r *redisConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 
 	return nil
 }
+func (r *redisConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	data, name, ty, err := r.RunQuery(ctx, &types.QueryArgs{
+		Query: arg.Query,
+		Args: arg.Args,
+	})
+	if err != nil {
+		return errgen.ErrG.NewError(err, "failed run query")
+	}
 
+	for _, d := range data {
+		err = callback(d, name, ty)
+		if err != nil {
+			return errgen.ErrG.NewError(err, "failed fatch callback")
+		}
+	}
+
+	return nil
+	
+}
 func (r *redisConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	trimQuery := strings.ReplaceAll(arg.Query, "\n", "")
 	trimQuery = strings.ReplaceAll(trimQuery, "\r", "")

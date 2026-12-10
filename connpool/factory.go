@@ -122,6 +122,19 @@ func (c *connPool) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][
 	return ret.rows, ret.colName, ret.ty, nil
 }
 
+func (c *connPool)RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	c.lExtension.Debug("Try RunFetch (ident:%s, query:%s)", c.ident, arg.Query)
+	now := time.Now()
+	_, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
+		return retWrapper{}, data.RunFetch(ctx, arg, callback)
+	})
+	epel := time.Now().Sub(now).Seconds()
+	c.lExtension.Debug("RunFetch Success: (ident:%s, epel:%f)",
+		c.ident, epel)
+
+	return err
+}
+
 func (c *connPool) GetConfig() types.ConnConfig {
 	return c.conf
 }

@@ -85,6 +85,41 @@ func (c *odbcConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 	return nil
 }
 
+func (c *odbcConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	if arg == nil {
+		return errgen.ErrG.NewError(nil, "ODBC query arguments are nil")
+	}
+	if strings.TrimSpace(arg.Query) == "" {
+		return errgen.ErrG.NewError(nil, "ODBC query is empty")
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.closed || c.raw == nil {
+		return errgen.ErrG.NewError(nil, "ODBC connection is closed")
+	}
+	if err := ctx.Err(); err != nil {
+		return errgen.ErrG.NewError(err, "ODBC query canceled")
+	}
+
+	sets := arg.Args
+	if len(sets) == 0 {
+		sets = nil
+	}
+
+	err := c.raw.Fetch(arg.Query, sets, callback)
+	if err != nil {
+		return errgen.ErrG.NewError(err, "ODBC query fetch failed")
+	}
+
+	if err := ctx.Err(); err != nil {
+		return errgen.ErrG.NewError(err, "ODBC query fetch canceled after execution")
+	}
+
+	return nil	
+}
+
 func (c *odbcConn) RunQuery(
 	ctx context.Context,
 	arg *types.QueryArgs,

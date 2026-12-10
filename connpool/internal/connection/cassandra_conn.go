@@ -66,6 +66,69 @@ func (c *cassandraConn) makeRowBuffer(cols []gocql.ColumnInfo) (data []any, err 
 	return
 }
 
+func (c *cassandraConn) makeCols(cols []gocql.ColumnInfo) (name []string, ty []types.ConnPoolColType, err error) {
+	colName := make([]string, len(cols))
+	colTy := make([]types.ConnPoolColType, len(cols))
+
+	for idx := range cols {
+		colName[idx] = cols[idx].Name
+		switch cols[idx].TypeInfo.Type() {
+		case gocql.TypeVarchar, gocql.TypeText:
+			colTy[idx] = types.ConnPoolColTypeText
+		case gocql.TypeFloat, gocql.TypeDouble:
+			colTy[idx] = types.ConnPoolColTypeFloat64
+		case gocql.TypeBlob:
+			colTy[idx] = types.ConnPoolColTypeBytes
+		case gocql.TypeBigInt:
+			colTy[idx] = types.ConnPoolColTypeBigInt
+		case gocql.TypeInt, gocql.TypeSmallInt:
+			colTy[idx] = types.ConnPoolColTypeInt
+		default:
+			return nil, nil, errgen.ErrG.NewError(nil, "not support type:%v", cols[idx].TypeInfo.Type())
+		}
+	}
+
+	return colName, colTy, nil
+}
+
+func (c *cassandraConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+	sess := c.session
+	var dummy []any = nil
+	if len(arg.Args) > 0 {
+		dummy = arg.Args
+	} else {
+		dummy = []any{}
+	}
+
+	query := sess.Query(arg.Query, dummy...)
+	iter := query.IterContext(ctx)
+	defer iter.Close()
+
+	cols := iter.Columns()
+	name, ty, colErr := c.makeCols(cols)
+	
+	if colErr != nil {
+		return errgen.ErrG.NewError(colErr, "col parsing error")
+	}
+	value, valueErr := c.makeRowBuffer(cols)
+	if valueErr != nil {
+		return errgen.ErrG.NewError(valueErr, "query cols get buffer failed : ")
+	}
+	var valuePtr []any = make([]any, len(cols))
+	
+	for idx := range value {
+		valuePtr[idx] = &value[idx]
+	}
+
+	for iter.Scan(valuePtr...){
+		if callbackErr := callback(value, name, ty); callbackErr != nil {
+			return errgen.ErrG.NewError(callbackErr, "callback failed")
+		}
+	}
+
+	return nil
+}
+
 func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
 	sess := c.session
 
@@ -78,35 +141,21 @@ func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (row
 
 	query := sess.Query(arg.Query, dummy...)
 	iter := query.IterContext(ctx)
-
+	defer iter.Close()
+	
 	cols := iter.Columns()
-	var valuePtr []any = make([]any, len(cols))
-	name = make([]string, len(cols))
-	ty = make([]types.ConnPoolColType, len(cols))
 
-	for idx := range cols {
-		name[idx] = cols[idx].Name
-		switch cols[idx].TypeInfo.Type() {
-		case gocql.TypeVarchar, gocql.TypeText:
-			ty[idx] = types.ConnPoolColTypeText
-		case gocql.TypeFloat, gocql.TypeDouble:
-			ty[idx] = types.ConnPoolColTypeFloat64
-		case gocql.TypeBlob:
-			ty[idx] = types.ConnPoolColTypeBytes
-		case gocql.TypeBigInt:
-			ty[idx] = types.ConnPoolColTypeBigInt
-		case gocql.TypeInt, gocql.TypeSmallInt:
-			ty[idx] = types.ConnPoolColTypeInt
-		default:
-			return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type:%v", cols[idx].TypeInfo.Type())
-		}
+	name, ty, colErr := c.makeCols(cols)
+	if colErr != nil {
+		return nil, nil, nil, errgen.ErrG.NewError(colErr, "col parsing error")
 	}
 
 	value, valueErr := c.makeRowBuffer(cols)
 	if valueErr != nil {
 		return nil, nil, nil, errgen.ErrG.NewError(valueErr, "query cols get buffer failed : ")
 	}
-
+	var valuePtr []any = make([]any, len(cols))
+	
 	for idx := range value {
 		valuePtr[idx] = &value[idx]
 	}
