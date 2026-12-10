@@ -198,10 +198,11 @@ func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState
 
 	for _, val := range conf.Init.Group {
 		data, _, _, err := c.RunQuery(ps.ctx, &conntype.QueryArgs{
-			Query:         val.Query,
+			Query:         val.TriggerQuery,
 			Args:          nil,
 			IsTransaction: false,
 		})
+
 		if err != nil {
 			return errgen.ErrG.NewError(err, "init read serial connection pool failed, trigger query failed")
 		}
@@ -215,9 +216,11 @@ func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState
 			Args:          nil,
 			IsTransaction: false,
 		})
+
 		if err != nil {
 			return errgen.ErrG.NewError(err, "init read serial connection pool failed")
 		}
+
 	}
 
 	return nil
@@ -225,7 +228,7 @@ func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState
 func (p *GroupPlanV1) makeSchema(group string, ident string) string {
 	return strings.Join([]string{group, ident}, "_")
 }
-func (p *GroupPlanV1) runBind(schema string, oldData [][]any, planState *PlanState, qPlan *cfg.ScriptQueryPlan) ([][]any, error) {
+func (p *GroupPlanV1) runBind(schema string, oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
 	if qPlan.Bind == nil {
 		return nil, nil
 	}

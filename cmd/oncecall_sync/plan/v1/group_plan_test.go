@@ -59,7 +59,7 @@ func TestGroupPlanOnlySync(t *testing.T) {
 
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeGroup),
-		Group: &cfg.GroupPlanConfig{
+		Group: &cfg.GroupPlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 0},
@@ -88,10 +88,10 @@ func TestGroupPlanOnlySync(t *testing.T) {
 			}, Group: nil},
 			Plans: struct {
 				Read []struct {
-					ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
-			}{Sync: cfg.ScriptQueryPlan{
+				Sync cfg.BindQueryPlan `toml:"sync"`
+			}{Sync: cfg.BindQueryPlan{
 				Bind:   nil,
 				Tran:   true,
 				Query:  "INSERT INTO a (id) select 1",
@@ -200,7 +200,7 @@ func TestGroupPlanOnlySyncFilterManageP(t *testing.T) {
 
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeGroup),
-		Group: &cfg.GroupPlanConfig{
+		Group: &cfg.GroupPlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 0},
@@ -237,10 +237,10 @@ func TestGroupPlanOnlySyncFilterManageP(t *testing.T) {
 			}, Group: nil},
 			Plans: struct {
 				Read []struct {
-					ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
-			}{Sync: cfg.ScriptQueryPlan{
+				Sync cfg.BindQueryPlan `toml:"sync"`
+			}{Sync: cfg.BindQueryPlan{
 				Bind:   nil,
 				Tran:   true,
 				Query:  "INSERT INTO a (id) select 1",
@@ -351,7 +351,7 @@ func TestGroupPlanOnlySyncFilterGroupIdent(t *testing.T) {
 	*IdentGroupF = "read_ident"
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeGroup),
-		Group: &cfg.GroupPlanConfig{
+		Group: &cfg.GroupPlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 0},
@@ -389,10 +389,10 @@ func TestGroupPlanOnlySyncFilterGroupIdent(t *testing.T) {
 			}, Group: nil},
 			Plans: struct {
 				Read []struct {
-					ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
-			}{Sync: cfg.ScriptQueryPlan{
+				Sync cfg.BindQueryPlan `toml:"sync"`
+			}{Sync: cfg.BindQueryPlan{
 				Bind:   nil,
 				Tran:   true,
 				Query:  "INSERT INTO a (id) select 1",
@@ -442,7 +442,7 @@ func TestGroupPlanOnlySyncFilterGroupIdent(t *testing.T) {
 func TestGroupPlanAsyncSync(t *testing.T) {
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeGroup),
-		Group: &cfg.GroupPlanConfig{
+		Group: &cfg.GroupPlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 0},
@@ -472,7 +472,7 @@ func TestGroupPlanAsyncSync(t *testing.T) {
 			}{
 				{
 					Query: `
-						create table if not exists data (id int, id_hash text, subid int, detail text);
+						create table  data (id int, id_hash text, subid int, detail text);
 
 						INSERT INTO data
 						SELECT
@@ -487,32 +487,32 @@ func TestGroupPlanAsyncSync(t *testing.T) {
 								)
 								FROM range(400)
 							) AS detail
-						FROM range(10000) t(i);
+						FROM range(20000) t(i);
 					`,
 					TriggerQuery: "select 1",
 				},
 			}},
 			Plans: struct {
 				Read []struct {
-					ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
+				Sync cfg.BindQueryPlan `toml:"sync"`
 			}{
 				Read: []struct {
-					ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 				}{
 					struct {
-						ReadPlan cfg.ScriptQueryPlan `toml:"read_plan"`
+						ReadPlan cfg.BindQueryPlan `toml:"read_plan"`
 					}{
-						cfg.ScriptQueryPlan{
+						cfg.BindQueryPlan{
 							Bind:   nil,
 							Tran:   false,
-							Query:  "select id , id_hash , subid , detail from data ",
+							Query:  "select id , id_hash , subid , detail from data order by id ",
 							IsNext: nil,
 						},
 					},
 				},
-				Sync: cfg.ScriptQueryPlan{
+				Sync: cfg.BindQueryPlan{
 					Bind: &struct {
 						Vm *struct {
 							Lang   string `toml:"lang"`

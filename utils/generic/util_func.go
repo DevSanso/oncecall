@@ -16,6 +16,15 @@ func Difference[T comparable](existing, incoming []T) []T {
 	return result
 }
 
+func ZeroTwoArray[T any](colSize, rowSize int) [][]T {
+	table := make([][]T, rowSize)
+	for i := range rowSize {
+		table[i] = make([]T, colSize)
+	}
+
+	return table
+}
+
 func HasIntersection[T comparable](a, b []T) bool {
 	set := make(map[T]struct{}, len(a))
 

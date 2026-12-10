@@ -11,8 +11,9 @@ import (
 type PlanType string
 
 const (
-	PlanTypeSimple PlanType = "simple"
-	PlanTypeGroup  PlanType = "group"
+	PlanTypeSimple     PlanType = "simple"
+	PlanTypeGroup      PlanType = "group"
+	PlanTypeFetchGroup PlanType = "fetch_group"
 )
 
 type Plan interface {

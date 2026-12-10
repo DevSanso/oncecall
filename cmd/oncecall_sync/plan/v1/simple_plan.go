@@ -203,7 +203,7 @@ func (p *SimplePlanV1) initRead(planState *PlanState) error {
 	return nil
 }
 
-func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.ScriptQueryPlan) ([][]any, error) {
+func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
 	if qPlan.Bind == nil {
 		return nil, nil
 	}

@@ -30,22 +30,22 @@ func TestSimplePlanOnlySync(t *testing.T) {
 
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeSimple),
-		Simple: &cfg.SimplePlanConfig{
+		Simple: &cfg.SimplePlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 1},
 			Plans: struct {
 				Read []struct {
-					ReadGroup string              `toml:"group"`
-					ReadIdent string              `toml:"identifier"`
-					ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadGroup string            `toml:"group"`
+					ReadIdent string            `toml:"identifier"`
+					ReadPlan  cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
+				Sync cfg.BindQueryPlan `toml:"sync"`
 			}{Read: []struct {
-				ReadGroup string              `toml:"group"`
-				ReadIdent string              `toml:"identifier"`
-				ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
-			}{}, Sync: cfg.ScriptQueryPlan{
+				ReadGroup string            `toml:"group"`
+				ReadIdent string            `toml:"identifier"`
+				ReadPlan  cfg.BindQueryPlan `toml:"read_plan"`
+			}{}, Sync: cfg.BindQueryPlan{
 				Tran:  true,
 				Query: "insert into t1(a) values(1)",
 			},
@@ -116,22 +116,22 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeSimple),
-		Simple: &cfg.SimplePlanConfig{
+		Simple: &cfg.SimplePlanRoot{
 			Interval: struct {
 				Sec int `toml:"sec"`
 			}{Sec: 1},
 			Plans: struct {
 				Read []struct {
-					ReadGroup string              `toml:"group"`
-					ReadIdent string              `toml:"identifier"`
-					ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
+					ReadGroup string            `toml:"group"`
+					ReadIdent string            `toml:"identifier"`
+					ReadPlan  cfg.BindQueryPlan `toml:"read_plan"`
 				} `toml:"read"`
-				Sync cfg.ScriptQueryPlan `toml:"sync"`
+				Sync cfg.BindQueryPlan `toml:"sync"`
 			}{Read: []struct {
-				ReadGroup string              `toml:"group"`
-				ReadIdent string              `toml:"identifier"`
-				ReadPlan  cfg.ScriptQueryPlan `toml:"read_plan"`
-			}{}, Sync: cfg.ScriptQueryPlan{
+				ReadGroup string            `toml:"group"`
+				ReadIdent string            `toml:"identifier"`
+				ReadPlan  cfg.BindQueryPlan `toml:"read_plan"`
+			}{}, Sync: cfg.BindQueryPlan{
 				Tran:  true,
 				Query: "insert into t1(a) values(1)",
 			},
@@ -201,7 +201,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 	planCfg := cfg.PlanConfig{
 		Type: string(PlanTypeSimple),
-		Simple: &cfg.SimplePlanConfig{
+		Simple: &cfg.SimplePlanRoot{
 			Interval: struct {
 				Sec int "toml:\"sec\""
 			}{
@@ -254,23 +254,23 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 			Plans: struct {
 				Read []struct {
-					ReadGroup string              "toml:\"group\""
-					ReadIdent string              "toml:\"identifier\""
-					ReadPlan  cfg.ScriptQueryPlan "toml:\"read_plan\""
+					ReadGroup string            "toml:\"group\""
+					ReadIdent string            "toml:\"identifier\""
+					ReadPlan  cfg.BindQueryPlan "toml:\"read_plan\""
 				} "toml:\"read\""
-				Sync cfg.ScriptQueryPlan "toml:\"sync\""
+				Sync cfg.BindQueryPlan "toml:\"sync\""
 			}{
 				Read: []struct {
-					ReadGroup string              "toml:\"group\""
-					ReadIdent string              "toml:\"identifier\""
-					ReadPlan  cfg.ScriptQueryPlan "toml:\"read_plan\""
+					ReadGroup string            "toml:\"group\""
+					ReadIdent string            "toml:\"identifier\""
+					ReadPlan  cfg.BindQueryPlan "toml:\"read_plan\""
 				}{
 					struct {
-						ReadGroup string              "toml:\"group\""
-						ReadIdent string              "toml:\"identifier\""
-						ReadPlan  cfg.ScriptQueryPlan "toml:\"read_plan\""
+						ReadGroup string            "toml:\"group\""
+						ReadIdent string            "toml:\"identifier\""
+						ReadPlan  cfg.BindQueryPlan "toml:\"read_plan\""
 					}{
-						ReadGroup: "read", ReadIdent: "read1", ReadPlan: cfg.ScriptQueryPlan{
+						ReadGroup: "read", ReadIdent: "read1", ReadPlan: cfg.BindQueryPlan{
 							Query: `SELECT 2 AS a,  array_to_string(
 								    list_transform(
 								        range(256), 
@@ -282,11 +282,11 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 						},
 					},
 					struct {
-						ReadGroup string              "toml:\"group\""
-						ReadIdent string              "toml:\"identifier\""
-						ReadPlan  cfg.ScriptQueryPlan "toml:\"read_plan\""
+						ReadGroup string            "toml:\"group\""
+						ReadIdent string            "toml:\"identifier\""
+						ReadPlan  cfg.BindQueryPlan "toml:\"read_plan\""
 					}{
-						ReadGroup: "read", ReadIdent: "read2", ReadPlan: cfg.ScriptQueryPlan{
+						ReadGroup: "read", ReadIdent: "read2", ReadPlan: cfg.BindQueryPlan{
 							Query: `SELECT 2 AS a,  array_to_string(
 								    list_transform(
 								        range(256), 
@@ -298,7 +298,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 						},
 					},
 				},
-				Sync: cfg.ScriptQueryPlan{
+				Sync: cfg.BindQueryPlan{
 					Bind: &struct {
 						Vm *struct {
 							Lang   string "toml:\"lang\""

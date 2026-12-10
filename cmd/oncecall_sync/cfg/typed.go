@@ -6,7 +6,7 @@ import (
 
 type ConnConfig = types.ConnConfig
 
-type ScriptQueryPlan struct {
+type BindQueryPlan struct {
 	Bind *struct {
 		Vm *struct {
 			Lang   string `toml:"lang"`
@@ -29,7 +29,46 @@ type ScriptQueryPlan struct {
 	} `toml:"is_next"`
 }
 
-type SimplePlanConfig struct {
+type FetchGroupPlanRoot struct {
+	Interval struct {
+		Sec int `toml:"sec"`
+	} `toml:"interval"`
+
+	IsSerial bool   `toml:"is_serial"`
+	Group    string `toml:"group"`
+
+	Filter *struct {
+		Query     string  `toml:"query"`
+		IsManager bool    `toml:"is_manager"`
+		Ident     *string `toml:"ident"`
+	} `toml:"filter"`
+
+	Init *struct {
+		Self []struct {
+			Query        string `toml:"query"`
+			TriggerQuery string `toml:"trigger"`
+		} `toml:"self"`
+
+		Read []struct {
+			Query        string `toml:"query"`
+			TriggerQuery string `toml:"trigger"`
+		} `toml:"read"`
+	} `toml:"init"`
+
+	Plans struct {
+		Read struct {
+			Query string `toml:"query"`
+		}
+
+		Self struct {
+			CommitCount   *int   `toml:"commit_count"`
+			Query         string `toml:"query"`
+			IsTransaction bool   `toml:"is_tran"`
+		}
+	} `toml:"plan"`
+}
+
+type SimplePlanRoot struct {
 	Interval struct {
 		Sec int `toml:"sec"`
 	} `toml:"interval"`
@@ -48,15 +87,15 @@ type SimplePlanConfig struct {
 
 	Plans struct {
 		Read []struct {
-			ReadGroup string          `toml:"group"`
-			ReadIdent string          `toml:"identifier"`
-			ReadPlan  ScriptQueryPlan `toml:"read_plan"`
+			ReadGroup string        `toml:"group"`
+			ReadIdent string        `toml:"identifier"`
+			ReadPlan  BindQueryPlan `toml:"read_plan"`
 		} `toml:"read"`
-		Sync ScriptQueryPlan `toml:"sync"`
+		Sync BindQueryPlan `toml:"sync"`
 	} `toml:"plan"`
 }
 
-type GroupPlanConfig struct {
+type GroupPlanRoot struct {
 	Interval struct {
 		Sec int `toml:"sec"`
 	} `toml:"interval"`
@@ -84,16 +123,17 @@ type GroupPlanConfig struct {
 
 	Plans struct {
 		Read []struct {
-			ReadPlan ScriptQueryPlan `toml:"read_plan"`
+			ReadPlan BindQueryPlan `toml:"read_plan"`
 		} `toml:"read"`
-		Sync ScriptQueryPlan `toml:"sync"`
+		Sync BindQueryPlan `toml:"sync"`
 	} `toml:"plan"`
 }
 
 type PlanConfig struct {
-	Type   string            `toml:"p_type"`
-	Simple *SimplePlanConfig `toml:"simple"`
-	Group  *GroupPlanConfig  `toml:"group"`
+	Type       string              `toml:"p_type"`
+	Simple     *SimplePlanRoot     `toml:"simple"`
+	Group      *GroupPlanRoot      `toml:"group"`
+	FetchGroup *FetchGroupPlanRoot `toml:"fetch_group"`
 }
 
 type ProcessConfig struct {
