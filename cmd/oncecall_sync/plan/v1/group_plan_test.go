@@ -100,7 +100,7 @@ func TestGroupPlanOnlySync(t *testing.T) {
 		},
 	}
 	var epel = metric.SimpleMetricExtension{}
-	testPlan := GroupPlanV1{}
+	testPlan := groupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.NoLogLoggerExtension{}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
@@ -249,7 +249,7 @@ func TestGroupPlanOnlySyncFilterManageP(t *testing.T) {
 		},
 	}
 	var epel = metric.SimpleMetricExtension{}
-	testPlan := GroupPlanV1{}
+	testPlan := groupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.NoLogLoggerExtension{}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
@@ -401,7 +401,7 @@ func TestGroupPlanOnlySyncFilterGroupIdent(t *testing.T) {
 		},
 	}
 	var epel = metric.SimpleMetricExtension{}
-	testPlan := GroupPlanV1{}
+	testPlan := groupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.NoLogLoggerExtension{}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
@@ -587,7 +587,7 @@ func TestGroupPlanAsyncSync(t *testing.T) {
 	config.SyncGroup = "sync"
 
 	var epel = metric.SimpleMetricExtension{}
-	testPlan := GroupPlanV1{}
+	testPlan := groupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.TestCaseLogLoggerExtension{T: t}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}

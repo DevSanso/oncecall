@@ -53,7 +53,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 		},
 	}
 
-	testPlan := SimplePlanV1{}
+	testPlan := simplePlanV1{}
 	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
@@ -139,7 +139,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 		},
 	}
 
-	testPlan := SimplePlanV1{}
+	testPlan := simplePlanV1{}
 	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
@@ -324,7 +324,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 		},
 	}
 
-	testPlan := SimplePlanV1{}
+	testPlan := simplePlanV1{}
 	met := &metric.SimpleMetricExtension{}
 	if err := testPlan.Init("", g, met, nil, planCfg); err != nil {
 		t.Fatal(err.Error())
@@ -360,7 +360,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 		t.Fatalf("eq %d != %d\n", data[0][0], int32(2))
 	}
 
-	data, selectErr := planS.sqlDB.Select(SimplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
+	data, selectErr := planS.sqlDB.Select(simplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
     	FROM (select count(*) as c from plan0) p0, (select count(*) as c from plan1) p1`, false)
 	if selectErr == nil {
 		t.Fatal("not drop cache data")

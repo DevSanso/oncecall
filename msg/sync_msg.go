@@ -23,5 +23,7 @@ func init() {
 		SYNC___SYNCD_SELFCONN_LOAD_FAILED: {Code: 12006, Level: C, Name: "SYNC___SYNCD_SELFCONN_LOAD_FAILED", Text: "syncd conn get failed"},
 
 		SYNC___SYNCD_LOAD_FAILED_NEW_CONN: {Code: 14001, Level: W, Name: "SYNC___SYNCD_LOAD_FAILED_NEW_CONN", Text: "the connection failed, but it only logs a warning instead of throwing an error."},
+
+		SYNC___SYNCD_LOAD_FAILED_NEW_PLAN: {Code: 14002, Level: W, Name: "SYNC___SYNCD_LOAD_FAILED_NEW_PLAN", Text: "the plan failed, but it only logs a warning instead of throwing an error."},
 	}
 }

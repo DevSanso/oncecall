@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-type FetchGroupPlanV1 struct {
+type fetchGroupPlanV1 struct {
 	name string
 
 	initVal struct {
@@ -35,12 +35,12 @@ type FetchGroupPlanV1 struct {
 	}
 }
 
-func (p *FetchGroupPlanV1) Close() error {
+func (p *fetchGroupPlanV1) Close() error {
 	p.initVal.metricSet.DeleteFromName(p.name)
 	return nil
 }
 
-func (p *FetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -84,7 +84,7 @@ func (p *FetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met m
 	return err
 }
 
-func (p *FetchGroupPlanV1) initSelf(_ string, planState *PlanState) error {
+func (p *fetchGroupPlanV1) initSelf(_ string, planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitSelf.Load() {
 		return nil
@@ -124,7 +124,7 @@ func (p *FetchGroupPlanV1) initSelf(_ string, planState *PlanState) error {
 	return nil
 }
 
-func (p *FetchGroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName string, fn func(string, *PlanState) error) error {
+func (p *fetchGroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName string, fn func(string, *PlanState) error) error {
 	doneChan := planState.ctx.Done()
 	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
@@ -145,7 +145,7 @@ func (p *FetchGroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnNam
 	return ret
 }
 
-func (p *FetchGroupPlanV1) subReadRun(
+func (p *fetchGroupPlanV1) subReadRun(
 	gIdent string,
 	groupReadConn conntype.ConnPool,
 	planState *PlanState,
@@ -175,7 +175,7 @@ func (p *FetchGroupPlanV1) subReadRun(
 	return ret
 }
 
-func (p *FetchGroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
+func (p *fetchGroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
 	initConf := p.initVal.useConf.FetchGroup.Init
 	if initConf == nil || initConf.Read == nil {
 		return nil
@@ -207,11 +207,11 @@ func (p *FetchGroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *Plan
 
 	return nil
 }
-func (p *FetchGroupPlanV1) makeSchema(group string, ident string) string {
+func (p *fetchGroupPlanV1) makeSchema(group string, ident string) string {
 	return strings.Join([]string{group, ident}, "_")
 }
 
-func (p *FetchGroupPlanV1) runSubFetchSync(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+func (p *fetchGroupPlanV1) runSubFetchSync(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
 	pConf := p.initVal.useConf.FetchGroup
 	commitCnt := 0
 
@@ -270,7 +270,7 @@ func (p *FetchGroupPlanV1) runSubFetchSync(gIdent string, groupReadConn conntype
 	return nil
 }
 
-func (p *FetchGroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+func (p *fetchGroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
 	if err := p.subReadRun(gIdent, groupReadConn, planState, "init.groupConn", p.initGroupConn); err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func (p *FetchGroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.Conn
 	return nil
 }
 
-func (p *FetchGroupPlanV1) connData(connL map[string]conntype.ConnPool, ps *PlanState) error {
+func (p *fetchGroupPlanV1) connData(connL map[string]conntype.ConnPool, ps *PlanState) error {
 	wg := sync.WaitGroup{}
 	catchErrCnt := atomic.Int32{}
 	totalCnt := atomic.Int32{}
@@ -356,7 +356,7 @@ func (p *FetchGroupPlanV1) connData(connL map[string]conntype.ConnPool, ps *Plan
 	return nil
 }
 
-func (p *FetchGroupPlanV1) getFilterIdents(planState *PlanState) ([]string, error) {
+func (p *fetchGroupPlanV1) getFilterIdents(planState *PlanState) ([]string, error) {
 	pConf := p.initVal.useConf.FetchGroup
 
 	if pConf.Filter == nil {
@@ -406,7 +406,7 @@ func (p *FetchGroupPlanV1) getFilterIdents(planState *PlanState) ([]string, erro
 	return idents, nil
 }
 
-func (p *FetchGroupPlanV1) Run(planState *PlanState, isWait bool) error {
+func (p *fetchGroupPlanV1) Run(planState *PlanState, isWait bool) error {
 	if p.initVal.useConf.Type != string(PlanTypeFetchGroup) && p.initVal.useConf.FetchGroup == nil {
 		return errgen.ErrG.NewError(nil, "not setting fetch group config")
 	}
@@ -428,4 +428,4 @@ func (p *FetchGroupPlanV1) Run(planState *PlanState, isWait bool) error {
 	return p.connData(connL, planState)
 }
 
-var _ Plan = (*FetchGroupPlanV1)(nil)
+var _ Plan = (*fetchGroupPlanV1)(nil)

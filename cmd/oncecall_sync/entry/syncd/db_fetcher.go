@@ -13,7 +13,7 @@ import (
 type DbFetcher interface {
 	Self(ctx context.Context) (vo.SyncdConnInfo, error)
 	ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
-	Script(ctx context.Context) ([]vo.SyncdScriptData, error)
+	Plan(ctx context.Context) ([]vo.SyncdPlanData, error)
 }
 
 type implDbFetcher struct{}
@@ -172,7 +172,7 @@ func (i implDbFetcher) ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
 	return ret, nil
 }
 
-func (i implDbFetcher) Script(ctx context.Context) ([]vo.SyncdScriptData, error) {
+func (i implDbFetcher) Plan(ctx context.Context) ([]vo.SyncdPlanData, error) {
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
 		Query:         config.Config.Cmd.Db.Query.Sync.Script,
 		Args:          []any{config.SyncSystem},
@@ -187,37 +187,44 @@ func (i implDbFetcher) Script(ctx context.Context) ([]vo.SyncdScriptData, error)
 		return nil, nil
 	}
 
-	ret := make([]vo.SyncdScriptData, len(data))
+	ret := make([]vo.SyncdPlanData, len(data))
 
 	for idx := range data {
-		if len(data[idx]) != 3 {
+		if len(data[idx]) != 4 {
 			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db script row length not matching %v", data[idx])
 		}
 
-		var scriptHash int64
-		var scriptName string
-		var scriptData string
+		var planHash int64
+		var planName string
+		var planData string
+		var planType string
 		var convOk bool
 
-		scriptHash, convOk = data[idx][0].(int64)
+		planHash, convOk = data[idx][0].(int64)
 		if !convOk {
 			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db hash row content not matching %s",reflect.ValueOf(data[idx][0]).Type().Name())
 		}
 
-		scriptName, convOk = data[idx][1].(string)
+		planName, convOk = data[idx][1].(string)
 		if !convOk {
 			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db name row content not matching %s",reflect.ValueOf(data[idx][1]).Type().Name())
 		}
 
-		scriptData, convOk = data[idx][2].(string)
+		planData, convOk = data[idx][2].(string)
 		if !convOk {
 			return nil,  errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s",reflect.ValueOf(data[idx][2]).Type().Name())
 		}
 
-		ret[idx] = vo.SyncdScriptData{
-			Hash: scriptHash,
-			Name: scriptName,
-			Data: scriptData,
+		planType, convOk = data[idx][3].(string)
+		if !convOk {
+			return nil,  errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s",reflect.ValueOf(data[idx][3]).Type().Name())
+		}
+
+		ret[idx] = vo.SyncdPlanData{
+			Hash: planHash,
+			Name: planName,
+			Data: planData,
+			Type :planType,
 		}
 	}
 

@@ -20,9 +20,9 @@ import (
 	"time"
 )
 
-const SimplePlanDefaultSchema = "simple_default"
+const simplePlanDefaultSchema = "simple_default"
 
-type SimplePlanV1 struct {
+type simplePlanV1 struct {
 	name string
 
 	initVal struct {
@@ -42,12 +42,12 @@ type SimplePlanV1 struct {
 	}
 }
 
-func (p *SimplePlanV1) Close() error {
+func (p *simplePlanV1) Close() error {
 	p.initVal.metricSet.DeleteFromName(p.name)
 	return nil
 }
 
-func (p *SimplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, _ log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, _ log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -112,7 +112,7 @@ func (p *SimplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metri
 	return err
 }
 
-func (p *SimplePlanV1) initSelf(planState *PlanState) error {
+func (p *simplePlanV1) initSelf(planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitSelf.Load() {
 		return nil
@@ -150,7 +150,7 @@ func (p *SimplePlanV1) initSelf(planState *PlanState) error {
 	return nil
 }
 
-func (p *SimplePlanV1) initRead(planState *PlanState) error {
+func (p *simplePlanV1) initRead(planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitRead.Load() {
 		return nil
@@ -203,13 +203,13 @@ func (p *SimplePlanV1) initRead(planState *PlanState) error {
 	return nil
 }
 
-func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
+func (p *simplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
 	if qPlan.Bind == nil {
 		return nil, nil
 	}
 
 	if qPlan.Bind.SQL != nil {
-		return planState.sqlDB.Select(SimplePlanDefaultSchema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
+		return planState.sqlDB.Select(simplePlanDefaultSchema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
 	} else if qPlan.Bind.Vm != nil {
 		vmData, vmErr := p.initVal.vmPool.Use(func(data generic.NoImplCloser[vm.Vm]) ([][]any, error) {
 			return data.Val.Do(planState.vmGlobalMap, qPlan.Bind.Vm.Script, planState.paramMap)
@@ -222,7 +222,7 @@ func (p *SimplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg
 	return nil, nil
 }
 
-func (p *SimplePlanV1) readRun(planState *PlanState) error {
+func (p *simplePlanV1) readRun(planState *PlanState) error {
 	var data [][]any = nil
 	var names []string = nil
 	var colType []types.ConnPoolColType = nil
@@ -264,11 +264,11 @@ func (p *SimplePlanV1) readRun(planState *PlanState) error {
 		}
 
 		if p.initVal.sqlFlag {
-			if err = planState.sqlDB.CreateCacheTable(SimplePlanDefaultSchema, readIdx, names, colType); err != nil {
+			if err = planState.sqlDB.CreateCacheTable(simplePlanDefaultSchema, readIdx, names, colType); err != nil {
 				return err
 			}
 
-			if err = planState.sqlDB.InsertPlanData(SimplePlanDefaultSchema, readIdx, data); err != nil {
+			if err = planState.sqlDB.InsertPlanData(simplePlanDefaultSchema, readIdx, data); err != nil {
 				return err
 			}
 		}
@@ -279,7 +279,7 @@ func (p *SimplePlanV1) readRun(planState *PlanState) error {
 	return err
 }
 
-func (p *SimplePlanV1) syncRun(planState *PlanState) error {
+func (p *simplePlanV1) syncRun(planState *PlanState) error {
 	data, err := p.runBind(nil, planState, &p.initVal.useConf.Simple.Plans.Sync)
 	if err != nil {
 		return err
@@ -291,7 +291,7 @@ func (p *SimplePlanV1) syncRun(planState *PlanState) error {
 		IsTransaction: p.initVal.useConf.Simple.Plans.Sync.Tran,
 	})
 }
-func (p *SimplePlanV1) subRun(planState *PlanState, fnName string, fn func(*PlanState) error) error {
+func (p *simplePlanV1) subRun(planState *PlanState, fnName string, fn func(*PlanState) error) error {
 	doneChan := planState.ctx.Done()
 	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
@@ -311,7 +311,7 @@ func (p *SimplePlanV1) subRun(planState *PlanState, fnName string, fn func(*Plan
 
 	return ret
 }
-func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
+func (p *simplePlanV1) Run(planState *PlanState, isWait bool) error {
 	if p.initVal.useConf.Type != string(PlanTypeSimple) && p.initVal.useConf.Simple == nil {
 		return errgen.ErrG.NewCriticalError(nil, "simplePlan(name:%s) not init", p.name)
 	}
@@ -321,13 +321,13 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
 
-	if err := planState.sqlDB.CreateSchema(SimplePlanDefaultSchema); err != nil {
-		return errgen.ErrG.NewError(err, "create schema failed %s", SimplePlanDefaultSchema)
+	if err := planState.sqlDB.CreateSchema(simplePlanDefaultSchema); err != nil {
+		return errgen.ErrG.NewError(err, "create schema failed %s", simplePlanDefaultSchema)
 	}
 
 	defer func() {
 		planState.paramMap.Clear()
-		truncErr := planState.sqlDB.DropSchema(SimplePlanDefaultSchema)
+		truncErr := planState.sqlDB.DropSchema(simplePlanDefaultSchema)
 		if truncErr != nil {
 			panic(truncErr)
 		}
@@ -352,4 +352,4 @@ func (p *SimplePlanV1) Run(planState *PlanState, isWait bool) error {
 	return nil
 }
 
-var _ Plan = (*SimplePlanV1)(nil)
+var _ Plan = (*simplePlanV1)(nil)

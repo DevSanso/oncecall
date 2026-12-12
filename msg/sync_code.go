@@ -13,4 +13,5 @@ const (
 	SYNC___SYNCD_MASTER_PROCESS_DOWN                 MessageCode = 12005
 	SYNC___SYNCD_SELFCONN_LOAD_FAILED                MessageCode = 12006
 	SYNC___SYNCD_LOAD_FAILED_NEW_CONN                MessageCode = 14001
+	SYNC___SYNCD_LOAD_FAILED_NEW_PLAN                MessageCode = 14002
 )

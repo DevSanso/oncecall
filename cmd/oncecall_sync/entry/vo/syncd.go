@@ -8,8 +8,9 @@ type SyncdConnInfo struct {
 	Info types.ConnConfig
 }
 
-type SyncdScriptData struct {
+type SyncdPlanData struct {
 	Hash int64
 	Name string
+	Type string
 	Data string
 }

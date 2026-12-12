@@ -275,7 +275,7 @@ var (
 				}{
 					Manage: struct {
 						DbSyncList string `toml:"db_sync_list"`
-					}{DbSyncList: "SELECT db_uuid, db_group FROM conn_list where is_enable = true and system = $1 "},
+					}{DbSyncList: "SELECT db_uuid, db_group FROM sync_conn where is_enable = true and system = $1 "},
 					Sync: struct {
 						SelfConnInfo string `toml:"self_conn_info"`
 						ConnList     string `toml:"conn_list"`
@@ -285,7 +285,7 @@ var (
 						SelfConnInfo: "SELECT * FROM conn_list where system = $1 and group = $2 and db_uuid = $3 and is_enable = true",
 						ConnList:     "SELECT * FROM conn_list where system = $1 and is_enable = true",
 						DbOption:     `SELECT opt.db_uuid, opt."key", opt.value FROM db_option opt where system = $1 and group = $1 and db_uuid = $2`,
-						Script:       `SELECT hashtextextended(s.script_data, 0)::BIGINT ,s.script_name, s.script_data from scripts where system = $1  and is_enable = true `,
+						Script:       `SELECT hashtextextended(s.script_data, 0)::BIGINT ,s.script_name, s.script_data, s.p_type from scripts s where system = $1  and is_enable = true `,
 					},
 				},
 			},

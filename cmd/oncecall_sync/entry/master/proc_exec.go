@@ -24,6 +24,9 @@ type ProcManager interface {
 	Alive(syncGroup, syncIdent string) bool
 	Kill(syncGroup, syncIdent string) error
 	List() []vo.SyncdIdent
+
+	readPPID(pid int) (int, error)
+	existsProcPid(pid int) (bool, error)
 }
 type implProcManager struct {
 	mu          sync.RWMutex

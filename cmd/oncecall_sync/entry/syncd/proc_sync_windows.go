@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func (p *ProcSync) IsParentRunning() bool {
+func (p *implProcSync) IsParentRunning() bool {
 	ppid := os.Getppid()
 	if ppid <= 0 {
 		return false

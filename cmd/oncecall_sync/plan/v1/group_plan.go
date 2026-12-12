@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-type GroupPlanV1 struct {
+type groupPlanV1 struct {
 	name string
 
 	initVal struct {
@@ -40,12 +40,12 @@ type GroupPlanV1 struct {
 	}
 }
 
-func (p *GroupPlanV1) Close() error {
+func (p *groupPlanV1) Close() error {
 	p.initVal.metricSet.DeleteFromName(p.name)
 	return nil
 }
 
-func (p *GroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -104,7 +104,7 @@ func (p *GroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric
 	return err
 }
 
-func (p *GroupPlanV1) initSelf(_ string, planState *PlanState) error {
+func (p *groupPlanV1) initSelf(_ string, planState *PlanState) error {
 	ctx := planState.ctx
 	if planState.isInitSelf.Load() {
 		return nil
@@ -142,7 +142,7 @@ func (p *GroupPlanV1) initSelf(_ string, planState *PlanState) error {
 	return nil
 }
 
-func (p *GroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName string, fn func(string, *PlanState) error) error {
+func (p *groupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName string, fn func(string, *PlanState) error) error {
 	doneChan := planState.ctx.Done()
 	sharedDoneChan := p.initVal.sharedStateCtx.Done()
 
@@ -163,7 +163,7 @@ func (p *GroupPlanV1) subSyncRun(gIdent string, planState *PlanState, fnName str
 	return ret
 }
 
-func (p *GroupPlanV1) subReadRun(
+func (p *groupPlanV1) subReadRun(
 	gIdent string,
 	groupReadConn conntype.ConnPool,
 	planState *PlanState,
@@ -193,7 +193,7 @@ func (p *GroupPlanV1) subReadRun(
 	return ret
 }
 
-func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
+func (p *groupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
 	conf := p.initVal.useConf.Group
 
 	for _, val := range conf.Init.Group {
@@ -225,10 +225,10 @@ func (p *GroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState
 
 	return nil
 }
-func (p *GroupPlanV1) makeSchema(group string, ident string) string {
+func (p *groupPlanV1) makeSchema(group string, ident string) string {
 	return strings.Join([]string{group, ident}, "_")
 }
-func (p *GroupPlanV1) runBind(schema string, oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
+func (p *groupPlanV1) runBind(schema string, oldData [][]any, planState *PlanState, qPlan *cfg.BindQueryPlan) ([][]any, error) {
 	if qPlan.Bind == nil {
 		return nil, nil
 	}
@@ -251,7 +251,7 @@ func (p *GroupPlanV1) runBind(schema string, oldData [][]any, planState *PlanSta
 	return nil, nil
 }
 
-func (p *GroupPlanV1) readSubGroupRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+func (p *groupPlanV1) readSubGroupRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
 	var data [][]any = nil
 	var names []string = nil
 	var colType []conntype.ConnPoolColType = nil
@@ -312,7 +312,7 @@ func (p *GroupPlanV1) readSubGroupRun(gIdent string, groupReadConn conntype.Conn
 	return err
 }
 
-func (p *GroupPlanV1) runSubSync(gIdent string, planState *PlanState) error {
+func (p *groupPlanV1) runSubSync(gIdent string, planState *PlanState) error {
 	data, err := p.runBind(gIdent, nil, planState, &p.initVal.useConf.Group.Plans.Sync)
 	if err != nil {
 		return err
@@ -325,7 +325,7 @@ func (p *GroupPlanV1) runSubSync(gIdent string, planState *PlanState) error {
 	})
 }
 
-func (p *GroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
+func (p *groupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
 	if err := planState.sqlDB.CreateSchema(gIdent); err != nil {
 		return errgen.ErrG.NewError(err, "create schema failed %s", gIdent)
 	}
@@ -356,7 +356,7 @@ func (p *GroupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool,
 	return nil
 }
 
-func (p *GroupPlanV1) connData(connL map[string]conntype.ConnPool, ps *PlanState) error {
+func (p *groupPlanV1) connData(connL map[string]conntype.ConnPool, ps *PlanState) error {
 	wg := sync.WaitGroup{}
 	catchErrCnt := atomic.Int32{}
 	totalCnt := atomic.Int32{}
@@ -422,7 +422,7 @@ func (p *GroupPlanV1) connData(connL map[string]conntype.ConnPool, ps *PlanState
 	return nil
 }
 
-func (p *GroupPlanV1) getFilterIdents(planState *PlanState) ([]string, error) {
+func (p *groupPlanV1) getFilterIdents(planState *PlanState) ([]string, error) {
 	if p.initVal.useConf.Group.Filter == nil {
 		return []string{}, nil
 	}
@@ -470,7 +470,7 @@ func (p *GroupPlanV1) getFilterIdents(planState *PlanState) ([]string, error) {
 	return idents, nil
 }
 
-func (p *GroupPlanV1) Run(planState *PlanState, isWait bool) error {
+func (p *groupPlanV1) Run(planState *PlanState, isWait bool) error {
 	if p.initVal.useConf.Type != string(PlanTypeGroup) && p.initVal.useConf.Group == nil {
 		return errgen.ErrG.NewError(nil, "not setting group config")
 	}
@@ -492,4 +492,4 @@ func (p *GroupPlanV1) Run(planState *PlanState, isWait bool) error {
 	return p.connData(connL, planState)
 }
 
-var _ Plan = (*GroupPlanV1)(nil)
+var _ Plan = (*groupPlanV1)(nil)

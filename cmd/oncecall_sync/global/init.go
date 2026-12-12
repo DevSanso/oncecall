@@ -155,6 +155,18 @@ func init() {
 			MaxSize: size,
 			BackUp:  rotate,
 		}
+	} else {
+		log2.Log.Plan = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Conn = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Entry = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Gen = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Process = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Misc = &log.ZapSugaredConsoleLoggerExtension{}
 	}
 
 	log2.Log.Entry.Info("init log success")

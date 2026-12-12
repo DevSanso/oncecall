@@ -11,3 +11,4 @@ C 12005 SYNC___SYNCD_MASTER_PROCESS_DOWN "master process down"
 C 12006 SYNC___SYNCD_SELFCONN_LOAD_FAILED "syncd conn get failed"
 
 W 14001 SYNC___SYNCD_LOAD_FAILED_NEW_CONN "the connection failed, but it only logs a warning instead of throwing an error."
+W 14002 SYNC___SYNCD_LOAD_FAILED_NEW_PLAN "the plan failed, but it only logs a warning instead of throwing an error."

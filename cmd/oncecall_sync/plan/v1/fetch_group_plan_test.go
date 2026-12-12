@@ -142,7 +142,7 @@ func TestFetchGroupPlanAsyncSync(t *testing.T) {
 	config.SyncGroup = "sync"
 
 	var epel = metric.SimpleMetricExtension{}
-	testPlan := FetchGroupPlanV1{}
+	testPlan := fetchGroupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.TestCaseLogLoggerExtension{T: t}, planPonfig); err != nil {
 		t.Fatal(err.Error())
 	}
