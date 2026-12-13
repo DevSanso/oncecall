@@ -9,6 +9,7 @@ const (
 	SYNC___SYNCD_GET_FAILED_SELF_POOL                MessageCode = 10005
 	SYNC___SYNCD_CREATE_FAILED_POOL                  MessageCode = 10006
 	SYNC___SYNCD_DELETE_FAILED_POOL                  MessageCode = 10007
+	SYNC___SYNCD_FAILED_PLAN_RUN                     MessageCode = 10008
 	SYNC___MASTER_SYNC_ROCESS_KILL_FAILED            MessageCode = 12004
 	SYNC___SYNCD_MASTER_PROCESS_DOWN                 MessageCode = 12005
 	SYNC___SYNCD_SELFCONN_LOAD_FAILED                MessageCode = 12006

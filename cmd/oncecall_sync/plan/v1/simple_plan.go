@@ -29,6 +29,8 @@ type simplePlanV1 struct {
 		metricSet      metric.MetricSetExtension
 		sharedStateCtx context.Context
 		initFlag       atomic.Bool
+		initReadFlag   atomic.Bool
+		initSyncFlag   atomic.Bool
 		once           sync.Once
 		useConf        cfg.PlanConfig
 		sqlFlag        bool
@@ -39,15 +41,17 @@ type simplePlanV1 struct {
 
 		syncPool conntype.ConnPool
 		vmPool   pool.PoolExtension[generic.NoImplCloser[vm.Vm], [][]any]
+		cacheSQL sqlCacheMap
 	}
 }
 
 func (p *simplePlanV1) Close() error {
 	p.initVal.metricSet.DeleteFromName(p.name)
+	_ = p.initVal.cacheSQL.Close()
 	return nil
 }
 
-func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, _ log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -63,6 +67,14 @@ func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metri
 		p.initVal.readConnPoolIndexMap = make(map[generic.Pair[string, string]]int, len(conf.Plans.Read))
 		p.initVal.metricSet = met
 		p.name = name
+
+		cacheSQL, sqlErr := newSQLCacheMap(s.GetContext(), met, planLog)
+		if sqlErr != nil {
+			err = errgen.ErrG.NewError(sqlErr, "create failed cacheSQL")
+			return
+		}
+		p.initVal.cacheSQL = cacheSQL
+		p.initVal.initReadFlag = atomic.Bool{}
 
 		for idx := range conf.Plans.Read {
 			ident := conf.Plans.Read[idx].ReadIdent
@@ -114,7 +126,7 @@ func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metri
 
 func (p *simplePlanV1) initSelf(planState *PlanState) error {
 	ctx := planState.ctx
-	if planState.isInitSelf.Load() {
+	if p.initVal.initSyncFlag.Load() {
 		return nil
 	}
 
@@ -147,12 +159,13 @@ func (p *simplePlanV1) initSelf(planState *PlanState) error {
 			return errgen.ErrG.NewError(initErr, "self init failed, init query failed")
 		}
 	}
+	p.initVal.initSyncFlag.Store(true)
 	return nil
 }
 
 func (p *simplePlanV1) initRead(planState *PlanState) error {
 	ctx := planState.ctx
-	if planState.isInitRead.Load() {
+	if p.initVal.initReadFlag.Load() {
 		return nil
 	}
 
@@ -199,7 +212,7 @@ func (p *simplePlanV1) initRead(planState *PlanState) error {
 			}
 		}
 	}
-
+	p.initVal.initReadFlag.Store(true)
 	return nil
 }
 
@@ -209,7 +222,7 @@ func (p *simplePlanV1) runBind(oldData [][]any, planState *PlanState, qPlan *cfg
 	}
 
 	if qPlan.Bind.SQL != nil {
-		return planState.sqlDB.Select(simplePlanDefaultSchema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
+		return p.initVal.cacheSQL.Select(simplePlanDefaultSchema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
 	} else if qPlan.Bind.Vm != nil {
 		vmData, vmErr := p.initVal.vmPool.Use(func(data generic.NoImplCloser[vm.Vm]) ([][]any, error) {
 			return data.Val.Do(planState.vmGlobalMap, qPlan.Bind.Vm.Script, planState.paramMap)
@@ -264,11 +277,11 @@ func (p *simplePlanV1) readRun(planState *PlanState) error {
 		}
 
 		if p.initVal.sqlFlag {
-			if err = planState.sqlDB.CreateCacheTable(simplePlanDefaultSchema, readIdx, names, colType); err != nil {
+			if err = p.initVal.cacheSQL.CreateCacheTable(simplePlanDefaultSchema, readIdx, names, colType); err != nil {
 				return err
 			}
 
-			if err = planState.sqlDB.InsertPlanData(simplePlanDefaultSchema, readIdx, data); err != nil {
+			if err = p.initVal.cacheSQL.InsertPlanData(simplePlanDefaultSchema, readIdx, data); err != nil {
 				return err
 			}
 		}
@@ -321,13 +334,13 @@ func (p *simplePlanV1) Run(planState *PlanState, isWait bool) error {
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
 
-	if err := planState.sqlDB.CreateSchema(simplePlanDefaultSchema); err != nil {
+	if err := p.initVal.cacheSQL.CreateSchema(simplePlanDefaultSchema); err != nil {
 		return errgen.ErrG.NewError(err, "create schema failed %s", simplePlanDefaultSchema)
 	}
 
 	defer func() {
 		planState.paramMap.Clear()
-		truncErr := planState.sqlDB.DropSchema(simplePlanDefaultSchema)
+		truncErr := p.initVal.cacheSQL.DropSchema(simplePlanDefaultSchema)
 		if truncErr != nil {
 			panic(truncErr)
 		}

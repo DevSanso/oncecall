@@ -152,7 +152,7 @@ func TestFetchGroupPlanAsyncSync(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
+	planS, psErr := NewPlanState(context.Background())
 	if psErr != nil {
 		t.Fatal(psErr.Error())
 	}

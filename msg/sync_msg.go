@@ -16,6 +16,8 @@ func init() {
 
 		SYNC___SYNCD_DELETE_FAILED_POOL: {Code: 10007, Level: E, Name: "SYNC___SYNCD_DELETE_FAILED_POOL", Text: "syncd delete conn pool failed"},
 
+		SYNC___SYNCD_FAILED_PLAN_RUN: {Code: 10008, Level: E, Name: "SYNC___SYNCD_FAILED_PLAN_RUN", Text: "syncd plan run failed"},
+
 		SYNC___MASTER_SYNC_ROCESS_KILL_FAILED: {Code: 12004, Level: C, Name: "SYNC___MASTER_SYNC_ROCESS_KILL_FAILED", Text: "sync process kill failed"},
 
 		SYNC___SYNCD_MASTER_PROCESS_DOWN: {Code: 12005, Level: C, Name: "SYNC___SYNCD_MASTER_PROCESS_DOWN", Text: "master process down"},

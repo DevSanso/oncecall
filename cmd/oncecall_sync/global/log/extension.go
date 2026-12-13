@@ -12,5 +12,6 @@ var (
 		Gen     log.LoggerExtension[any]
 		Process log.LoggerExtension[any]
 		Misc    log.LoggerExtension[any]
+		Metrics log.LoggerExtension[any]
 	}
 )

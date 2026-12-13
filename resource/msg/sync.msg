@@ -5,6 +5,7 @@ E 10004 SYNC___SYNCD_DBFETCHER_FAILED "syncd get failed db data"
 E 10005 SYNC___SYNCD_GET_FAILED_SELF_POOL "syncd get failed self pool"
 E 10006 SYNC___SYNCD_CREATE_FAILED_POOL "syncd create conn pool failed"
 E 10007 SYNC___SYNCD_DELETE_FAILED_POOL "syncd delete conn pool failed"
+E 10008 SYNC___SYNCD_FAILED_PLAN_RUN "syncd plan run failed"
 
 C 12004 SYNC___MASTER_SYNC_ROCESS_KILL_FAILED "sync process kill failed"
 C 12005 SYNC___SYNCD_MASTER_PROCESS_DOWN "master process down"

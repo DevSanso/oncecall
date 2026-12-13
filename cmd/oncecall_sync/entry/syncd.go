@@ -2,7 +2,6 @@ package entry
 
 import (
 	"oncecall/appctx"
-	"oncecall/cmd/oncecall_sync/cfg"
 	"oncecall/cmd/oncecall_sync/entry/syncd"
 	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/config"
@@ -13,20 +12,17 @@ import (
 	"oncecall/connpool"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
-	"oncecall/extension/parser"
 	"oncecall/msg"
 	"sync"
 	"time"
-	"unsafe"
 
 	"oncecall/utils/generic"
 )
 
-
 type syncdPlanData struct {
 	hash int64
-	p plan.Plan
-	ps *plan.PlanState
+	p    plan.Plan
+	ps   *plan.PlanState
 }
 type SyncdEntryGlobal struct {
 	sharedGroup state.SharedGroupCtl
@@ -35,9 +31,9 @@ type SyncdEntryGlobal struct {
 	proc        syncd.ProcSync
 	syncOnce    sync.Once
 
-	planData *generic.SyncMap[string, *syncdPlanData]
-	self     types.ConnPoolCloser
+	self               types.ConnPoolCloser
 	loadManageDataTime time.Time
+	scheduler          *syncd.PlanScheduler
 }
 
 func syncdPurgeConnAndGroup(list []vo.SyncdConnInfo, g *SyncdEntryGlobal) {
@@ -118,93 +114,6 @@ func syncdResetConnList(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 	}
 }
 
-func syncdDelPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal, planList []vo.SyncdPlanData) {
-	newPlan := make([]string, len(planList))
-	newPlanHash := make(map[string]int64, 20)
-	for idx, p := range planList {
-		newPlan[idx] = p.Name
-		newPlanHash[p.Name] = p.Hash
-	}
-
-	alive := make([]string, 0, 100)
-	g.planData.Range(func(key string, _ *syncdPlanData) bool {
-		alive = append(alive, key)
-		return true
-	})
-
-
-	delPlan := generic.Difference(newPlan, alive)
-
-	for _, delP := range delPlan {
-		aliveP, aliveExists := g.planData.Load(delP)
-		if aliveExists && aliveP.hash != newPlanHash[delP] {
-			_ = aliveP.p.Close()
-			g.planData.Delete(delP)
-		}
-	}
-}
-
-func syncdNewPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal, planList []vo.SyncdPlanData) {
-	for _, p := range planList {
-		if pData, exists := g.planData.Load(p.Name); exists && pData.hash == p.Hash {
-			continue
-		}
-
-		output := cfg.PlanConfig{}
-		planParser := parser.TomlParserExtension[cfg.PlanConfig]{}
-
-		if err := planParser.Parse(unsafe.Slice(unsafe.StringData(p.Data), len(p.Data)), &output); err != nil {
-			ctx.InsertMsg(err, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code:   msg.SYNC___SYNCD_LOAD_FAILED_NEW_PLAN,
-			}, appctx.CustomContextLogFormat{
-				Fmt:  "load plan failed : (name:%s, type:%s)",
-				Args: []any{p.Name, p.Type},
-			})
-		}
-
-		newPlan, newPlanErr := plan.NewPlan(&output)
-		if newPlanErr != nil {
-			ctx.InsertMsg(newPlanErr, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code:   msg.SYNC___SYNCD_LOAD_FAILED_NEW_PLAN,
-			}, appctx.CustomContextLogFormat{
-				Fmt:  "create plan failed : (name:%s, type:%s)",
-				Args: []any{p.Name, p.Type},
-			})
-			continue
-		}
-		newPs, newPlanStateErr := plan.NewPlanState(ctx, metric.Metric, log.Log.Plan)
-		if newPlanStateErr != nil {
-			ctx.InsertMsg(newPlanStateErr, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code:   msg.SYNC___SYNCD_LOAD_FAILED_NEW_PLAN,
-			}, appctx.CustomContextLogFormat{
-				Fmt:  "create plan state failed : (name:%s, type:%s)",
-				Args: []any{p.Name, p.Type},
-			})
-			continue
-		}
-
-		if err := newPlan.Init(p.Name, g.sharedGroup, metric.Metric, log.Log.Plan, output); err != nil {
-			ctx.InsertMsg(err, appctx.CustomContextMsg{
-				Target: msg.SYNC_TAGET,
-				Code:   msg.SYNC___SYNCD_LOAD_FAILED_NEW_PLAN,
-			}, appctx.CustomContextLogFormat{
-				Fmt:  "init plan failed : (name:%s, type:%s)",
-				Args: []any{p.Name, p.Type},
-			})
-			continue
-		}
-
-		g.planData.Store(p.Name, &syncdPlanData{
-			hash : p.Hash,
-			p : newPlan,
-			ps : newPs,
-		})
-	}
-}
-
 func syncdResetPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 	planList, fetchErr := g.fetcher.Plan(ctx)
 	if fetchErr != nil {
@@ -217,8 +126,7 @@ func syncdResetPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		return
 	}
 
-	syncdDelPlan(ctx, g, planList)
-	syncdNewPlan(ctx, g, planList)
+	g.scheduler.SyncAlive(ctx, planList)
 }
 
 func syncdCreateSelfConn(ctx *appctx.CustomContext, conf types.ConnConfig) (types.ConnPoolCloser, error) {
@@ -261,7 +169,8 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		g.private = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Process)
 		g.fetcher = syncd.NewDbFetcher()
 		g.proc = syncd.NewProcSync()
-		g.planData = generic.NewGenericSyncMap[string, *syncdPlanData]()
+		g.scheduler = syncd.NewPlanScheduler(g.sharedGroup)
+		g.scheduler.Run()
 	})
 
 	if initErr != nil {
@@ -287,9 +196,5 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 			return
 		}
 	}
-
-
-
-
 
 }

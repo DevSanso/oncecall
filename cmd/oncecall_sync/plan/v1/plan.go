@@ -18,7 +18,7 @@ const (
 )
 
 type Plan interface {
-	Init(string, state.SharedGroupCtlGetter, metric.MetricSetExtension, log.LoggerLogExtension[any], cfg.PlanConfig) error
+	Init(string, state.SharedGroupCtlGetter, metric.MetricExtension, log.LoggerLogExtension[any], cfg.PlanConfig) error
 	Run(planState *PlanState, isWait bool) error
 	io.Closer
 }

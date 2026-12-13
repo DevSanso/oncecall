@@ -155,6 +155,14 @@ func init() {
 			MaxSize: size,
 			BackUp:  rotate,
 		}
+
+		log2.Log.Metrics = &log.ZapSugaredFileLoggerExtension{
+			Dir:     dir,
+			Name:    logBaseName + ".metrics",
+			Level:   config.Config.Log.Level,
+			MaxSize: size,
+			BackUp:  rotate,
+		}
 	} else {
 		log2.Log.Plan = &log.ZapSugaredConsoleLoggerExtension{}
 
@@ -167,6 +175,8 @@ func init() {
 		log2.Log.Process = &log.ZapSugaredConsoleLoggerExtension{}
 
 		log2.Log.Misc = &log.ZapSugaredConsoleLoggerExtension{}
+
+		log2.Log.Metrics = &log.ZapSugaredConsoleLoggerExtension{}
 	}
 
 	log2.Log.Entry.Info("init log success")
@@ -175,6 +185,7 @@ func init() {
 	log2.Log.Gen.Info("init log success")
 	log2.Log.Process.Info("init log success")
 	log2.Log.Misc.Info("init log success")
+	log2.Log.Metrics.Info("init log success")
 
 	_closer = append(_closer, log2.Log.Conn)
 	_closer = append(_closer, log2.Log.Plan)
@@ -182,6 +193,7 @@ func init() {
 	_closer = append(_closer, log2.Log.Entry)
 	_closer = append(_closer, log2.Log.Process)
 	_closer = append(_closer, log2.Log.Misc)
+	_closer = append(_closer, log2.Log.Metrics)
 
 	var managePErr error
 	manage.ManageP, managePErr = connpool.NewConnPool(

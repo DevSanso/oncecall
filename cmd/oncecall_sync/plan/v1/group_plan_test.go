@@ -110,10 +110,7 @@ func TestGroupPlanOnlySync(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())
@@ -161,7 +158,7 @@ func TestGroupPlanOnlySyncFilterManageP(t *testing.T) {
 
 	manage.ManageP = mp
 	if mErr := manage.ManageP.RunExecute(context.Background(), &types.ExecArgs{
-		Query: "creata table tempc (ident text); insert into tempc values('read1'), ('read2')",
+		Query: "create table tempc (ident text); insert into tempc values('read1'), ('read2')",
 	}); mErr != nil {
 		t.Fatal(mErr)
 	}
@@ -259,10 +256,7 @@ func TestGroupPlanOnlySyncFilterManageP(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())
@@ -411,10 +405,7 @@ func TestGroupPlanOnlySyncFilterGroupIdent(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())
@@ -597,10 +588,7 @@ func TestGroupPlanAsyncSync(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())

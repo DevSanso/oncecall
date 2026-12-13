@@ -54,7 +54,9 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	}
 
 	testPlan := simplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, &log.TestCaseLogLoggerExtension{
+		T: t,
+	}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -71,10 +73,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 		t.Fatal(createTErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())
@@ -140,7 +139,9 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	}
 
 	testPlan := simplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, nil, planCfg); err != nil {
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, &log.TestCaseLogLoggerExtension{
+		T: t,
+	}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -157,10 +158,8 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 		t.Fatal(createTErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
+
 	time.Sleep(4 * time.Second)
 	if err := testPlan.Run(planS, false); err == nil {
 		t.Fatal("maybe not checking timeout")
@@ -326,7 +325,9 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 
 	testPlan := simplePlanV1{}
 	met := &metric.SimpleMetricExtension{}
-	if err := testPlan.Init("", g, met, nil, planCfg); err != nil {
+	if err := testPlan.Init("", g, met, &log.TestCaseLogLoggerExtension{
+		T: t,
+	}, planCfg); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -335,10 +336,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background(), &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{})
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())
@@ -360,7 +358,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 		t.Fatalf("eq %d != %d\n", data[0][0], int32(2))
 	}
 
-	data, selectErr := planS.sqlDB.Select(simplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
+	data, selectErr := testPlan.initVal.cacheSQL.Select(simplePlanDefaultSchema, context.Background(), `SELECT p0.c + p1.c 
     	FROM (select count(*) as c from plan0) p0, (select count(*) as c from plan1) p1`, false)
 	if selectErr == nil {
 		t.Fatal("not drop cache data")

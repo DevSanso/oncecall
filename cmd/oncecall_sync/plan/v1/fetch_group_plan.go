@@ -23,12 +23,15 @@ type fetchGroupPlanV1 struct {
 	name string
 
 	initVal struct {
-		sharedStateCtx context.Context
-		metricSet      metric.MetricSetExtension
-		planLog        log.LoggerLogExtension[any]
-		initFlag       atomic.Bool
-		once           sync.Once
-		useConf        cfg.PlanConfig
+		sharedStateCtx    context.Context
+		metricSet         metric.MetricSetExtension
+		planLog           log.LoggerLogExtension[any]
+		initFlag          atomic.Bool
+		once              sync.Once
+		useConf           cfg.PlanConfig
+		cacheSQL          sqlCacheMap
+		initGroupReadFlag *generic.SyncMap[string, time.Time]
+		initSyncFlag      atomic.Bool
 
 		syncPool   conntype.ConnPool
 		groupState state.SharedState
@@ -40,7 +43,7 @@ func (p *fetchGroupPlanV1) Close() error {
 	return nil
 }
 
-func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -56,6 +59,13 @@ func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met m
 		p.initVal.metricSet = met
 		p.name = name
 		p.initVal.planLog = planLog
+
+		cacheSQL, sqlErr := newSQLCacheMap(s.GetContext(), met, planLog)
+		if sqlErr != nil {
+			err = errgen.ErrG.NewError(sqlErr, "create failed cacheSQL")
+			return
+		}
+		p.initVal.cacheSQL = cacheSQL
 
 		shared := s.Get(config.SyncGroup)
 		if shared == nil {
@@ -74,7 +84,7 @@ func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met m
 			err = errgen.ErrG.NewError(nil, "not exists group %s", conf.Group)
 			return
 		}
-
+		p.initVal.initGroupReadFlag = generic.NewGenericSyncMap[string, time.Time]()
 		p.initVal.sharedStateCtx = s.GetContext()
 		p.initVal.syncPool = syncP
 		p.initVal.useConf = pConf
@@ -86,7 +96,7 @@ func (p *fetchGroupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met m
 
 func (p *fetchGroupPlanV1) initSelf(_ string, planState *PlanState) error {
 	ctx := planState.ctx
-	if planState.isInitSelf.Load() {
+	if p.initVal.initSyncFlag.Load() {
 		return nil
 	}
 
@@ -121,6 +131,7 @@ func (p *fetchGroupPlanV1) initSelf(_ string, planState *PlanState) error {
 			return errgen.ErrG.NewError(initErr, "self init failed, init query failed")
 		}
 	}
+	p.initVal.initSyncFlag.Store(true)
 	return nil
 }
 
@@ -175,10 +186,19 @@ func (p *fetchGroupPlanV1) subReadRun(
 	return ret
 }
 
-func (p *fetchGroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
+func (p *fetchGroupPlanV1) initGroupConn(gIdent string, c conntype.ConnPool, ps *PlanState) error {
 	initConf := p.initVal.useConf.FetchGroup.Init
 	if initConf == nil || initConf.Read == nil {
 		return nil
+	}
+
+	if load, exists := p.initVal.initGroupReadFlag.Load(gIdent); exists {
+		now := time.Now()
+		if now.Sub(load).Seconds() < 60.0 {
+			return nil
+		}
+
+		p.initVal.initGroupReadFlag.Delete(gIdent)
 	}
 
 	for _, val := range initConf.Read {
@@ -205,6 +225,7 @@ func (p *fetchGroupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *Plan
 		}
 	}
 
+	p.initVal.initGroupReadFlag.Store(gIdent, time.Now())
 	return nil
 }
 func (p *fetchGroupPlanV1) makeSchema(group string, ident string) string {

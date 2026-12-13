@@ -25,15 +25,18 @@ type groupPlanV1 struct {
 	name string
 
 	initVal struct {
-		sharedStateCtx context.Context
-		metricSet      metric.MetricSetExtension
-		planLog        log.LoggerLogExtension[any]
-		initFlag       atomic.Bool
-		once           sync.Once
-		useConf        cfg.PlanConfig
-		sqlFlag        bool
+		sharedStateCtx    context.Context
+		metricSet         metric.MetricSetExtension
+		planLog           log.LoggerLogExtension[any]
+		initFlag          atomic.Bool
+		initGroupReadFlag *generic.SyncMap[string, time.Time]
+		initSyncFlag      atomic.Bool
+		once              sync.Once
+		useConf           cfg.PlanConfig
+		sqlFlag           bool
 
 		syncPool conntype.ConnPool
+		cacheSQL sqlCacheMap
 		vmPool   pool.PoolExtension[generic.NoImplCloser[vm.Vm], [][]any]
 
 		groupState state.SharedState
@@ -42,10 +45,11 @@ type groupPlanV1 struct {
 
 func (p *groupPlanV1) Close() error {
 	p.initVal.metricSet.DeleteFromName(p.name)
+	_ = p.initVal.cacheSQL.Close()
 	return nil
 }
 
-func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricSetExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}
@@ -61,6 +65,14 @@ func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric
 		p.initVal.metricSet = met
 		p.name = name
 		p.initVal.planLog = planLog
+
+		cacheSQL, sqlErr := newSQLCacheMap(s.GetContext(), met, planLog)
+		if sqlErr != nil {
+			err = errgen.ErrG.NewError(sqlErr, "create failed cacheSQL")
+			return
+		}
+		p.initVal.cacheSQL = cacheSQL
+		p.initVal.initGroupReadFlag = generic.NewGenericSyncMap[string, time.Time]()
 
 		for idx := range conf.Plans.Read {
 			if conf.Plans.Read[idx].ReadPlan.Bind == nil {
@@ -106,7 +118,7 @@ func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric
 
 func (p *groupPlanV1) initSelf(_ string, planState *PlanState) error {
 	ctx := planState.ctx
-	if planState.isInitSelf.Load() {
+	if p.initVal.initSyncFlag.Load() {
 		return nil
 	}
 
@@ -139,6 +151,7 @@ func (p *groupPlanV1) initSelf(_ string, planState *PlanState) error {
 			return errgen.ErrG.NewError(initErr, "self init failed, init query failed")
 		}
 	}
+	p.initVal.initFlag.Store(true)
 	return nil
 }
 
@@ -193,8 +206,17 @@ func (p *groupPlanV1) subReadRun(
 	return ret
 }
 
-func (p *groupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState) error {
+func (p *groupPlanV1) initGroupConn(gIdent string, c conntype.ConnPool, ps *PlanState) error {
 	conf := p.initVal.useConf.Group
+
+	if load, exists := p.initVal.initGroupReadFlag.Load(gIdent); exists {
+		now := time.Now()
+		if now.Sub(load).Seconds() < 60.0 {
+			return nil
+		}
+
+		p.initVal.initGroupReadFlag.Delete(gIdent)
+	}
 
 	for _, val := range conf.Init.Group {
 		data, _, _, err := c.RunQuery(ps.ctx, &conntype.QueryArgs{
@@ -223,6 +245,7 @@ func (p *groupPlanV1) initGroupConn(_ string, c conntype.ConnPool, ps *PlanState
 
 	}
 
+	p.initVal.initGroupReadFlag.Store(gIdent, time.Now())
 	return nil
 }
 func (p *groupPlanV1) makeSchema(group string, ident string) string {
@@ -234,7 +257,7 @@ func (p *groupPlanV1) runBind(schema string, oldData [][]any, planState *PlanSta
 	}
 
 	if qPlan.Bind.SQL != nil {
-		return planState.sqlDB.Select(schema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
+		return p.initVal.cacheSQL.Select(schema, planState.ctx, qPlan.Bind.SQL.Query, qPlan.Bind.SQL.IsTransaction)
 	} else if qPlan.Bind.Vm != nil {
 		pMap, exists := planState.groupParamMap.Load(schema)
 		if !exists {
@@ -292,11 +315,11 @@ func (p *groupPlanV1) readSubGroupRun(gIdent string, groupReadConn conntype.Conn
 
 		if p.initVal.sqlFlag {
 
-			if err = planState.sqlDB.CreateCacheTable(gIdent, readIdx, names, colType); err != nil {
+			if err = p.initVal.cacheSQL.CreateCacheTable(gIdent, readIdx, names, colType); err != nil {
 				return err
 			}
 
-			if err = planState.sqlDB.InsertPlanData(gIdent, readIdx, data); err != nil {
+			if err = p.initVal.cacheSQL.InsertPlanData(gIdent, readIdx, data); err != nil {
 				return err
 			}
 		}
@@ -326,7 +349,7 @@ func (p *groupPlanV1) runSubSync(gIdent string, planState *PlanState) error {
 }
 
 func (p *groupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool, planState *PlanState) error {
-	if err := planState.sqlDB.CreateSchema(gIdent); err != nil {
+	if err := p.initVal.cacheSQL.CreateSchema(gIdent); err != nil {
 		return errgen.ErrG.NewError(err, "create schema failed %s", gIdent)
 	}
 
@@ -335,7 +358,7 @@ func (p *groupPlanV1) subConnRun(gIdent string, groupReadConn conntype.ConnPool,
 			pMap.Clear()
 		}
 
-		if err := planState.sqlDB.DropSchema(gIdent); err != nil {
+		if err := p.initVal.cacheSQL.DropSchema(gIdent); err != nil {
 			panic(err)
 		}
 
