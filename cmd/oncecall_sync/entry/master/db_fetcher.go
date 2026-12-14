@@ -43,7 +43,7 @@ func (i implDbFetcher) ListSyncdIdent(ctx *appctx.CustomContext) []vo.SyncdIdent
 	ret := make([]vo.SyncdIdent, 0, len(data))
 
 	for idx := range data {
-		if len(data[idx]) != 1 {
+		if len(data[idx]) != 2 {
 			ctx.InsertMsg(err, appctx.CustomContextMsg{
 				Target: msg.SYNC_TAGET,
 				Code:   msg.SYNC___MASTER_MANAGE_DB_SELECT_DATA_FETCH_FAILED,

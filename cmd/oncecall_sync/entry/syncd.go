@@ -26,7 +26,6 @@ type syncdPlanData struct {
 }
 type SyncdEntryGlobal struct {
 	sharedGroup state.SharedGroupCtl
-	private     *syncd.PrivateState
 	fetcher     syncd.DbFetcher
 	proc        syncd.ProcSync
 	syncOnce    sync.Once
@@ -166,7 +165,6 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		}
 		g.self = selfConn
 		g.sharedGroup = state.NewGroupSharedState(ctx)
-		g.private = syncd.NewPrivateState(ctx, metric.Metric, log.Log.Process)
 		g.fetcher = syncd.NewDbFetcher()
 		g.proc = syncd.NewProcSync()
 		g.scheduler = syncd.NewPlanScheduler(g.sharedGroup)

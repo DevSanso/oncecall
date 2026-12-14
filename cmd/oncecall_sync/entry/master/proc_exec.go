@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"oncecall/cmd/oncecall_sync/entry/vo"
-	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/errgen"
 
 	"os"
@@ -33,15 +32,20 @@ type implProcManager struct {
 	rootFlagStr []string
 	rootPid     int
 	procs       map[vo.SyncdIdent]managedProcess
+	execution   string
 }
-
 func NewProcManager() ProcManager {
-
+	exe, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	
 	return &implProcManager{
 		procs:       make(map[vo.SyncdIdent]managedProcess, 10),
 		rootFlagStr: append(make([]string, 0, 10), os.Args...),
 		rootPid:     os.Getpid(),
 		mu:          sync.RWMutex{},
+		execution: exe,
 	}
 }
 
@@ -52,17 +56,13 @@ func (pm *implProcManager) List() []vo.SyncdIdent {
 }
 
 func (pm *implProcManager) Start(syncGroup, syncIdent string) (int, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return 0, err
-	}
-
 	forkParam := append(
-		[]string{fmt.Sprintf("--system=%s --syncGroup=%s --syncIdent=%s", config.SyncSystem, syncGroup, syncIdent)},
-		pm.rootFlagStr...,
+		pm.rootFlagStr,
+		fmt.Sprintf("--syncGroup=%s", syncGroup),
+		fmt.Sprintf("--syncIdent=%s", syncIdent),
 	)
 
-	cmd := exec.Command(exe, forkParam...)
+	cmd := exec.Command(pm.execution, forkParam...)
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 

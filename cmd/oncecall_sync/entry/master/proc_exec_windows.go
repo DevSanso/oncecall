@@ -46,6 +46,9 @@ func (pm *implProcManager) readPPID(pid int) (int, error) {
 }
 
 func (pm *implProcManager) existsProcPid(pid int) (bool, error) {
+	if pid < 0 {
+		return false, errgen.ErrG.NewCriticalError(nil, "pid < 0")
+	}
 	script := fmt.Sprintf(
 		"$p = Get-CimInstance Win32_Process -Filter 'ProcessId = %d' -ErrorAction Stop; "+
 			"if ($null -eq $p) { exit 2 }",

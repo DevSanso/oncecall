@@ -69,10 +69,10 @@ func (i implDbFetcher) parsingConnInfo(data [][]any, idx int, output *vo.SyncdCo
 	return nil
 }
 
-func (i implDbFetcher) dbOption(ctx context.Context, system string, group string, ident string) (map[string]any, error) {
+func (i implDbFetcher) connOption(ctx context.Context, system string, group string, ident string) (map[string]any, error) {
 
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
-		Query:         config.Config.Cmd.Db.Query.Sync.DbOption,
+		Query:         config.Config.Cmd.Db.Query.Sync.ConnOption,
 		Args:          []any{system, group, ident},
 		IsTransaction: false,
 	})
@@ -116,20 +116,20 @@ func (i implDbFetcher) Self(ctx context.Context) (vo.SyncdConnInfo, error) {
 	}
 
 	if err := i.parsingConnInfo(data, 0, &ret); err != nil {
-		return ret, errgen.ErrG.NewError(err,  "SELF: failed data[all:%d, current:%d]",len(data), 0)
+		return ret, errgen.ErrG.NewError(err, "SELF: failed data[all:%d, current:%d]", len(data), 0)
 	}
 
 	if ret.Ident != config.SyncIdent {
-		return ret,  errgen.ErrG.NewError(nil,  "SELF: ident, %s != %s ",ret.Ident, config.SyncIdent)
+		return ret, errgen.ErrG.NewError(nil, "SELF: ident, %s != %s ", ret.Ident, config.SyncIdent)
 	}
 
 	if ret.Group != config.SyncGroup {
-		return ret,  errgen.ErrG.NewError(nil,  "SELF: group, %s != %s ",ret.Group, config.SyncGroup)
+		return ret, errgen.ErrG.NewError(nil, "SELF: group, %s != %s ", ret.Group, config.SyncGroup)
 	}
 
-	opt, optErr := i.dbOption(ctx, config.SyncSystem, config.SyncGroup, config.SyncIdent)
+	opt, optErr := i.connOption(ctx, config.SyncSystem, config.SyncGroup, config.SyncIdent)
 	if optErr != nil {
-		return ret,  errgen.ErrG.NewError(optErr,  "SELF: get failed option")
+		return ret, errgen.ErrG.NewError(optErr, "SELF: get failed option")
 	}
 	ret.Info.OptionMap = opt
 
@@ -143,7 +143,7 @@ func (i implDbFetcher) ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
 	})
 
 	if err != nil {
-		return nil,  errgen.ErrG.NewError(err,   "ConnList: db list ident failed : %s", config.Config.Cmd.Db.Query.Sync.ConnList)
+		return nil, errgen.ErrG.NewError(err, "ConnList: db list ident failed : %s", config.Config.Cmd.Db.Query.Sync.ConnList)
 	}
 
 	if len(data) == 0 {
@@ -152,18 +152,18 @@ func (i implDbFetcher) ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
 	ret := make([]vo.SyncdConnInfo, 0, len(data))
 
 	for idx := range data {
-		if len(data[idx]) != 1 {
+		if len(data[idx]) != 8 {
 			return nil, errgen.ErrG.NewError(nil, "ConnList: db ident row length not matching %d", len(data[idx]))
 		}
 
 		var info vo.SyncdConnInfo
 
 		if err := i.parsingConnInfo(data, idx, &info); err != nil {
-			return nil, errgen.ErrG.NewError(err,  "ConnList: failed data[all:%d, current:%d]", len(data), idx)
+			return nil, errgen.ErrG.NewError(err, "ConnList: failed data[all:%d, current:%d]", len(data), idx)
 		}
-		opt, optErr := i.dbOption(ctx, config.SyncSystem, info.Group, info.Ident)
+		opt, optErr := i.connOption(ctx, config.SyncSystem, info.Group, info.Ident)
 		if optErr != nil {
-			return nil, errgen.ErrG.NewError(optErr,  "ConnList: get failed option")
+			return nil, errgen.ErrG.NewError(optErr, "ConnList: get failed option")
 		}
 		info.Info.OptionMap = opt
 		ret = append(ret, info)
@@ -174,13 +174,13 @@ func (i implDbFetcher) ConnList(ctx context.Context) ([]vo.SyncdConnInfo, error)
 
 func (i implDbFetcher) Plan(ctx context.Context) ([]vo.SyncdPlanData, error) {
 	data, _, _, err := manage.ManageP.RunQuery(ctx, &types.QueryArgs{
-		Query:         config.Config.Cmd.Db.Query.Sync.Script,
+		Query:         config.Config.Cmd.Db.Query.Sync.Plan,
 		Args:          []any{config.SyncSystem},
 		IsTransaction: false,
 	})
 
 	if err != nil {
-		return nil, errgen.ErrG.NewError(err,   "SCRIPT: script ident failed : %s", config.Config.Cmd.Db.Query.Sync.Script)
+		return nil, errgen.ErrG.NewError(err, "SCRIPT: script ident failed : %s", config.Config.Cmd.Db.Query.Sync.Plan)
 	}
 
 	if len(data) == 0 {
@@ -191,7 +191,7 @@ func (i implDbFetcher) Plan(ctx context.Context) ([]vo.SyncdPlanData, error) {
 
 	for idx := range data {
 		if len(data[idx]) != 4 {
-			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db script row length not matching %v", data[idx])
+			return nil, errgen.ErrG.NewError(nil, "SCRIPT: db script row length not matching %v", data[idx])
 		}
 
 		var planHash int64
@@ -202,29 +202,29 @@ func (i implDbFetcher) Plan(ctx context.Context) ([]vo.SyncdPlanData, error) {
 
 		planHash, convOk = data[idx][0].(int64)
 		if !convOk {
-			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db hash row content not matching %s",reflect.ValueOf(data[idx][0]).Type().Name())
+			return nil, errgen.ErrG.NewError(nil, "SCRIPT: db hash row content not matching %s", reflect.ValueOf(data[idx][0]).Type().Name())
 		}
 
 		planName, convOk = data[idx][1].(string)
 		if !convOk {
-			return nil, errgen.ErrG.NewError(nil,   "SCRIPT: db name row content not matching %s",reflect.ValueOf(data[idx][1]).Type().Name())
+			return nil, errgen.ErrG.NewError(nil, "SCRIPT: db name row content not matching %s", reflect.ValueOf(data[idx][1]).Type().Name())
 		}
 
 		planData, convOk = data[idx][2].(string)
 		if !convOk {
-			return nil,  errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s",reflect.ValueOf(data[idx][2]).Type().Name())
+			return nil, errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s", reflect.ValueOf(data[idx][2]).Type().Name())
 		}
 
 		planType, convOk = data[idx][3].(string)
 		if !convOk {
-			return nil,  errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s",reflect.ValueOf(data[idx][3]).Type().Name())
+			return nil, errgen.ErrG.NewError(nil, "SCRIPT: db data row content not matching %s", reflect.ValueOf(data[idx][3]).Type().Name())
 		}
 
 		ret[idx] = vo.SyncdPlanData{
 			Hash: planHash,
 			Name: planName,
 			Data: planData,
-			Type :planType,
+			Type: planType,
 		}
 	}
 
