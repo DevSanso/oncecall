@@ -499,17 +499,32 @@ func (p *groupPlanV1) Run(planState *PlanState, isWait bool) error {
 	}
 
 	if isWait {
-		interval := time.Duration(p.initVal.useConf.Simple.Interval.Sec) * time.Second
+		interval := time.Duration(p.initVal.useConf.Group.Interval.Sec) * time.Second
 		utils.IntervalSleep(interval, time.Millisecond*10)
+	}
+
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("group plan[%s] - before init.self ctx done", p.name)
+		return nil
 	}
 
 	if err := p.subSyncRun("__no_group__", planState, "init.self", p.initSelf); err != nil {
 		return err
 	}
 
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("group plan[%s] - before GenConnPoolList ctx done", p.name)
+		return nil
+	}
+
 	connL, connListErr := p.initVal.groupState.GetConnPoolList()
 	if connListErr != nil {
 		return errgen.ErrG.NewError(connListErr, "get conn pool list, failed")
+	}
+
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("group plan[%s] - before connData ctx done", p.name)
+		return nil
 	}
 
 	return p.connData(connL, planState)

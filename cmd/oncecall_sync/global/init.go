@@ -200,7 +200,7 @@ func init() {
 		context.Background(),
 		"internalManage",
 		config.Config.ManageDB.ConnInfo,
-		metric.Metric, log2.Log.Gen, log2.Log.Gen, log2.Log.Conn)
+		metric.PoolMetric, log2.Log.Gen, log2.Log.Gen, log2.Log.Conn)
 
 	if managePErr != nil {
 		GlobalClose()

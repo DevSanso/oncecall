@@ -34,6 +34,7 @@ type simplePlanV1 struct {
 		once           sync.Once
 		useConf        cfg.PlanConfig
 		sqlFlag        bool
+		planLog      log.LoggerLogExtension[any]
 
 		readConnPool []conntype.ConnPool
 		//group,ident
@@ -334,6 +335,11 @@ func (p *simplePlanV1) Run(planState *PlanState, isWait bool) error {
 		utils.IntervalSleep(interval, time.Millisecond*10)
 	}
 
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("simple plan[%s] - before CreateSchema ctx done", p.name)
+		return nil
+	}
+
 	if err := p.initVal.cacheSQL.CreateSchema(simplePlanDefaultSchema); err != nil {
 		return errgen.ErrG.NewError(err, "create schema failed %s", simplePlanDefaultSchema)
 	}
@@ -346,16 +352,36 @@ func (p *simplePlanV1) Run(planState *PlanState, isWait bool) error {
 		}
 	}()
 
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("simple plan[%s] - before init.self ctx done", p.name)
+		return nil
+	}
+
 	if err := p.subRun(planState, "init.self", p.initSelf); err != nil {
 		return err
+	}
+
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("simple plan[%s] - before init.read ctx done", p.name)
+		return nil
 	}
 
 	if err := p.subRun(planState, "init.read", p.initRead); err != nil {
 		return err
 	}
 
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("simple plan[%s] - before read ctx done", p.name)
+		return nil
+	}
+
 	if err := p.subRun(planState, "read", p.readRun); err != nil {
 		return err
+	}
+
+	if utils.IsConextDone(planState.ctx) {
+		p.initVal.planLog.Debug("simple plan[%s] - before sync ctx done", p.name)
+		return nil
 	}
 
 	if err := p.subRun(planState, "sync", p.syncRun); err != nil {

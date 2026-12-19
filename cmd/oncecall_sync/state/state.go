@@ -53,8 +53,8 @@ type SharedGroupCtlGetter interface {
 }
 
 type SharedGroupCtlSetter interface {
-	Create(group string)
-	Delete(group string)
+	Create(group string) SharedState
+	Delete(group string) 
 	io.Closer
 }
 
@@ -217,9 +217,9 @@ func (s *implGroupSharedState) GetContext() context.Context {
 	return s.ctx
 }
 
-func (s *implGroupSharedState) Create(group string) {
+func (s *implGroupSharedState) Create(group string) SharedState {
 	if err := stateCheckDone(s.ctx); err != nil {
-		return
+		return nil
 	}
 
 	g, exists := s.group.Load(group)
@@ -227,8 +227,9 @@ func (s *implGroupSharedState) Create(group string) {
 		_ = g.Close()
 		s.group.Delete(group)
 	}
-
-	s.group.Store(group, newSharedState(s.ctx))
+	newS := newSharedState(s.ctx)
+	s.group.Store(group, newS)
+	return newS
 }
 
 func (s *implGroupSharedState) Delete(group string) {

@@ -3,6 +3,7 @@ package entry
 import (
 	"oncecall/appctx"
 	"oncecall/cmd/oncecall_sync/entry/syncd"
+	"oncecall/cmd/oncecall_sync/entry/syncd/scheduler"
 	"oncecall/cmd/oncecall_sync/entry/vo"
 	"oncecall/cmd/oncecall_sync/global/config"
 	"oncecall/cmd/oncecall_sync/global/log"
@@ -32,7 +33,7 @@ type SyncdEntryGlobal struct {
 
 	self               types.ConnPoolCloser
 	loadManageDataTime time.Time
-	scheduler          *syncd.PlanScheduler
+	scheduler          *scheduler.PlanScheduler
 }
 
 func syncdPurgeConnAndGroup(list []vo.SyncdConnInfo, g *SyncdEntryGlobal) {
@@ -95,7 +96,7 @@ func syncdResetConnList(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		}
 
 		createG := g.sharedGroup.Get(conn.Group)
-		err := createG.PushConnPool(conn.Ident, conn.Info, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+		err := createG.PushConnPool(conn.Ident, conn.Info, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
 		if err != nil {
 			errIdent = append(errIdent, conn.Ident)
 			log.Log.Misc.Error(err.Error())
@@ -125,11 +126,18 @@ func syncdResetPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		return
 	}
 
-	g.scheduler.SyncAlive(ctx, planList)
+	if err := g.scheduler.DisPatch(planList); err != nil {
+		ctx.InsertMsg(err, appctx.CustomContextMsg{
+			Target: msg.SYNC_TAGET,
+			Code:   msg.SYNC___SYNCD_DBFETCHER_FAILED,
+		}, appctx.CustomContextLogFormat{
+			Fmt: "PlanList Fetch Failed",
+		})
+	}
 }
 
 func syncdCreateSelfConn(ctx *appctx.CustomContext, conf types.ConnConfig) (types.ConnPoolCloser, error) {
-	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, conf, metric.Metric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, conf, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
 	if selfConnErr != nil {
 		return nil, errgen.ErrG.NewError(selfConnErr, "create failed self conn")
 	}
@@ -167,8 +175,7 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		g.sharedGroup = state.NewGroupSharedState(ctx)
 		g.fetcher = syncd.NewDbFetcher()
 		g.proc = syncd.NewProcSync()
-		g.scheduler = syncd.NewPlanScheduler(g.sharedGroup)
-		g.scheduler.Run()
+		g.scheduler = scheduler.NewPlanScheduler(g.sharedGroup, log.Log.Plan, metric.PlanMetric)
 	})
 
 	if initErr != nil {
@@ -183,6 +190,7 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 	}
 
 	now := time.Now()
+
 	if now.Sub(g.loadManageDataTime).Seconds() > 60 {
 		syncdChkMasterProcAlive(ctx, g)
 		if ctx.IsErr() {

@@ -24,3 +24,12 @@ func AnyContext(ctxs ...context.Context) (context.Context, context.CancelFunc) {
 
 	return mergedCtx, cancel
 }
+
+func IsConextDone(ctx context.Context) (bool) {
+	select {
+		case <-ctx.Done():
+			return true
+		default:
+			return false
+	}
+}

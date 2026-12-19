@@ -152,10 +152,7 @@ func TestFetchGroupPlanAsyncSync(t *testing.T) {
 		t.Fatal(pErr.Error())
 	}
 
-	planS, psErr := NewPlanState(context.Background())
-	if psErr != nil {
-		t.Fatal(psErr.Error())
-	}
+	planS := NewPlanState(context.Background())
 
 	if err := testPlan.Run(planS, false); err != nil {
 		t.Fatal(err.Error())

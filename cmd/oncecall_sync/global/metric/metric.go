@@ -3,5 +3,6 @@ package metric
 import "oncecall/extension/metric"
 
 var (
-	Metric metric.MetricExtension
+	PoolMetric metric.MetricExtension = &metric.SimpleMetricExtension{}
+	PlanMetric metric.MetricExtension = &metric.SimpleMetricExtension{}
 )
