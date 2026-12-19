@@ -26,7 +26,7 @@ type simplePlanV1 struct {
 	name string
 
 	initVal struct {
-		metricSet      metric.MetricSetExtension
+		metricSet      metric.MetricSetExtension[float64]
 		sharedStateCtx context.Context
 		initFlag       atomic.Bool
 		initReadFlag   atomic.Bool
@@ -34,7 +34,7 @@ type simplePlanV1 struct {
 		once           sync.Once
 		useConf        cfg.PlanConfig
 		sqlFlag        bool
-		planLog      log.LoggerLogExtension[any]
+		planLog        log.LoggerLogExtension[any]
 
 		readConnPool []conntype.ConnPool
 		//group,ident
@@ -52,7 +52,7 @@ func (p *simplePlanV1) Close() error {
 	return nil
 }
 
-func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *simplePlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension[float64], planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}

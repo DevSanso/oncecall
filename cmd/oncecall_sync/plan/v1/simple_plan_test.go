@@ -22,7 +22,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	if err := s.PushConnPool("test1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -54,7 +54,7 @@ func TestSimplePlanOnlySync(t *testing.T) {
 	}
 
 	testPlan := simplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, &log.TestCaseLogLoggerExtension{
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension[float64]{}, &log.TestCaseLogLoggerExtension{
 		T: t,
 	}, planCfg); err != nil {
 		t.Fatal(err.Error())
@@ -107,7 +107,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	if err := s.PushConnPool("test1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -139,7 +139,7 @@ func TestSimplePlanCheckTimeout(t *testing.T) {
 	}
 
 	testPlan := simplePlanV1{}
-	if err := testPlan.Init("", g, &metric.SimpleMetricExtension{}, &log.TestCaseLogLoggerExtension{
+	if err := testPlan.Init("", g, &metric.SimpleMetricExtension[float64]{}, &log.TestCaseLogLoggerExtension{
 		T: t,
 	}, planCfg); err != nil {
 		t.Fatal(err.Error())
@@ -178,20 +178,20 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 	if err := syncG.PushConnPool("test1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := readG.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 	if err := readG.PushConnPool("read2", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
@@ -324,7 +324,7 @@ func TestSimplePlanSqlCacheDB(t *testing.T) {
 	}
 
 	testPlan := simplePlanV1{}
-	met := &metric.SimpleMetricExtension{}
+	met := &metric.SimpleMetricExtension[float64]{}
 	if err := testPlan.Init("", g, met, &log.TestCaseLogLoggerExtension{
 		T: t,
 	}, planCfg); err != nil {

@@ -11,6 +11,12 @@ type ExecArgs struct {
 	IsTransaction bool
 }
 
+type CmdMetricData struct {
+	LastCall int64
+	Cmd      string
+	Epel     float64
+}
+
 type QueryArgs struct {
 	Query         string
 	Args          []any
@@ -18,8 +24,8 @@ type QueryArgs struct {
 }
 
 type FetchArgs struct {
-	Query         string
-	Args          []any
+	Query string
+	Args  []any
 }
 
 type ConnConfig struct {
@@ -34,12 +40,11 @@ type ConnConfig struct {
 	OptionMap map[string]any `toml:"option"`
 }
 
-
 type ConnPoolColType int
 
 const (
-	ConnPoolColTypeNotSet = 0
-	ConnPoolColTypeInt ConnPoolColType = iota + 100
+	ConnPoolColTypeNotSet                 = 0
+	ConnPoolColTypeInt    ConnPoolColType = iota + 100
 	ConnPoolColTypeBigInt
 	ConnPoolColTypeText
 	ConnPoolColTypeFloat64
@@ -50,7 +55,7 @@ const (
 
 type Conn interface {
 	RunExecute(ctx context.Context, arg *ExecArgs) error
-	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType,  err error)
+	RunQuery(ctx context.Context, arg *QueryArgs) (rows [][]any, name []string, ty []ConnPoolColType, err error)
 	RunFetch(ctx context.Context, arg *FetchArgs, callback func(rows []any, name []string, ty []ConnPoolColType) error) error
 	io.Closer
 }

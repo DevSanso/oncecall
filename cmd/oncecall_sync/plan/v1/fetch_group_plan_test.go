@@ -106,42 +106,42 @@ func TestFetchGroupPlanAsyncSync(t *testing.T) {
 		DBType:  string(define.DUCKDB),
 		Name:    ":memory:",
 		MaxConn: 10,
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read2", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read3", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read4", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	config.SyncIdent = "test1"
 	config.SyncGroup = "sync"
 
-	var epel = metric.SimpleMetricExtension{}
+	var epel = metric.SimpleMetricExtension[float64]{}
 	testPlan := fetchGroupPlanV1{}
 	if err := testPlan.Init("testing", g, &epel, &log.TestCaseLogLoggerExtension{T: t}, planPonfig); err != nil {
 		t.Fatal(err.Error())

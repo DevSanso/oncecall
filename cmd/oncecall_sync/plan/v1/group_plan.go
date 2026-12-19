@@ -26,7 +26,7 @@ type groupPlanV1 struct {
 
 	initVal struct {
 		sharedStateCtx    context.Context
-		metricSet         metric.MetricSetExtension
+		metricSet         metric.MetricSetExtension[float64]
 		planLog           log.LoggerLogExtension[any]
 		initFlag          atomic.Bool
 		initGroupReadFlag *generic.SyncMap[string, time.Time]
@@ -49,7 +49,7 @@ func (p *groupPlanV1) Close() error {
 	return nil
 }
 
-func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension, planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
+func (p *groupPlanV1) Init(name string, s state.SharedGroupCtlGetter, met metric.MetricExtension[float64], planLog log.LoggerLogExtension[any], pConf cfg.PlanConfig) error {
 	if p.initVal.initFlag.Load() {
 		return errgen.ErrG.NewError(nil, "already init")
 	}

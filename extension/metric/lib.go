@@ -1,24 +1,22 @@
 package metric
 
-type MetricAddExtension interface {
-	Add(name, key string, value float64)
-	Adds(name string, data map[string]float64)
-	Assignment(name, key string, value float64)
-	Assignments(name string, data map[string]float64)
+type MetricAddExtension[T any] interface {
+	Assignment(name, key string, value T)
+	Assignments(name string, data map[string]T)
 }
 
 type MetricDropExtension interface {
 	DeleteFromName(name string)
 }
 
-type MetricSetExtension interface {
-	MetricAddExtension
+type MetricSetExtension[T any] interface {
+	MetricAddExtension[T]
 	MetricDropExtension
 }
 
-type MetricExtension interface {
-	MetricSetExtension
+type MetricExtension[T any] interface {
+	MetricSetExtension[T]
 	Reset()
-	Get(name, key string) float64
+	Get(name, key string) (T, bool)
 	Print() string
 }

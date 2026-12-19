@@ -21,10 +21,10 @@ type PlanScheduler struct {
 	planRoutine *generic.SyncMap[string, *planSchedGoroutine]
 	isClose     atomic.Bool
 	planLog     log.LoggerLogExtension[any]
-	planMet     metric.MetricExtension
+	planMet     metric.MetricExtension[float64]
 }
 
-func NewPlanScheduler(sharedGroup state.SharedGroupCtl, planLog log.LoggerLogExtension[any], planMetric metric.MetricExtension) *PlanScheduler {
+func NewPlanScheduler(sharedGroup state.SharedGroupCtl, planLog log.LoggerLogExtension[any], planMetric metric.MetricExtension[float64]) *PlanScheduler {
 	return &PlanScheduler{
 		sharedGroup: sharedGroup,
 		cancelFn:    nil,

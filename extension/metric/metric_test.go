@@ -6,49 +6,8 @@ import (
 	"testing"
 )
 
-func TestMetricAdd(t *testing.T) {
-	m := &SimpleMetricExtension{}
-
-	m.Add("cpu", "usage", 10.5)
-	m.Add("cpu", "usage", 5.5)
-
-	result := m.Print()
-
-	if !strings.Contains(result, "cpu") {
-		t.Errorf("expected metric name 'cpu' in result, got %s", result)
-	}
-
-	if !strings.Contains(result, "16") {
-		t.Errorf("expected accumulated value 16, got %s", result)
-	}
-}
-
-func TestMetricAdds(t *testing.T) {
-	m := &SimpleMetricExtension{}
-
-	data := map[string]float64{
-		"usage":  10,
-		"memory": 20,
-		"disk":   30,
-	}
-
-	m.Adds("system", data)
-
-	result := m.Print()
-
-	for key, value := range data {
-		if !strings.Contains(result, key) {
-			t.Errorf("expected key %s in result", key)
-		}
-
-		if !strings.Contains(result, formatFloat(value)) {
-			t.Errorf("expected value %v in result", value)
-		}
-	}
-}
-
 func TestMetricAssignment(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
 	m.Assignment("cpu", "usage", 10)
 	m.Assignment("cpu", "usage", 20)
@@ -65,7 +24,7 @@ func TestMetricAssignment(t *testing.T) {
 }
 
 func TestMetricAssignments(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
 	m.Assignments("system", map[string]float64{
 		"cpu":    50,
@@ -88,14 +47,14 @@ func TestMetricAssignments(t *testing.T) {
 }
 
 func TestMetricDeleteFromName(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
-	m.Adds("system", map[string]float64{
+	m.Assignments("system", map[string]float64{
 		"cpu":    50,
 		"memory": 70,
 	})
 
-	m.Adds("network", map[string]float64{
+	m.Assignments("network", map[string]float64{
 		"traffic": 100,
 	})
 
@@ -113,10 +72,10 @@ func TestMetricDeleteFromName(t *testing.T) {
 }
 
 func TestMetricReset(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
-	m.Add("cpu", "usage", 50)
-	m.Add("memory", "usage", 70)
+	m.Assignment("cpu", "usage", 50)
+	m.Assignment("memory", "usage", 70)
 
 	m.Reset()
 
@@ -128,10 +87,10 @@ func TestMetricReset(t *testing.T) {
 }
 
 func TestMetricPrint(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
-	m.Add("system", "cpu", 50)
-	m.Add("system", "memory", 80)
+	m.Assignment("system", "cpu", 50)
+	m.Assignment("system", "memory", 80)
 
 	result := m.Print()
 
@@ -153,10 +112,10 @@ func TestMetricPrint(t *testing.T) {
 }
 
 func TestMetricEmptyOperations(t *testing.T) {
-	m := &SimpleMetricExtension{}
+	m := &SimpleMetricExtension[float64]{}
 
 	m.DeleteFromName("not-exist")
-	m.Adds("empty", map[string]float64{})
+	m.Assignments("empty", map[string]float64{})
 	m.Assignments("empty", map[string]float64{})
 	m.Reset()
 

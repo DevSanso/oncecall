@@ -20,11 +20,11 @@ type planSchedGoroutine struct {
 	cancel          context.CancelFunc
 	planName        string
 	data            cfg.PlanConfig
-	goroutineMetric metric.MetricExtension
+	goroutineMetric metric.MetricExtension[float64]
 	goroutineLogger log.LoggerLogExtension[any]
 }
 
-func newPlanSchedGoroutine(logger log.LoggerLogExtension[any], met metric.MetricExtension, hash int64, gState state.SharedGroupCtlGetter, planName string, data cfg.PlanConfig) *planSchedGoroutine {
+func newPlanSchedGoroutine(logger log.LoggerLogExtension[any], met metric.MetricExtension[float64], hash int64, gState state.SharedGroupCtlGetter, planName string, data cfg.PlanConfig) *planSchedGoroutine {
 	return &planSchedGoroutine{
 		gState:          gState,
 		isRunning:       atomic.Bool{},

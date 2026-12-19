@@ -26,9 +26,10 @@ type SharedStateManageCtl interface {
 	PushConnPool(
 		ident string,
 		config types.ConnConfig,
-		met metric.MetricExtension,
+		met metric.MetricExtension[float64],
 		poolLog, genLog,
-		connLog log.LoggerLogExtension[any]) error
+		connLog log.LoggerLogExtension[any],
+		cmdMet metric.MetricExtension[types.CmdMetricData]) error
 
 	PopConnPool(ident string)
 	ExistsConnPool(ident string) (is bool)
@@ -54,7 +55,7 @@ type SharedGroupCtlGetter interface {
 
 type SharedGroupCtlSetter interface {
 	Create(group string) SharedState
-	Delete(group string) 
+	Delete(group string)
 	io.Closer
 }
 
@@ -162,8 +163,8 @@ func (i *implSharedState) PopConnPool(ident string) {
 func (i *implSharedState) PushConnPool(
 	ident string,
 	config types.ConnConfig,
-	met metric.MetricExtension,
-	poolLog, genLog, connLog log.LoggerLogExtension[any]) error {
+	met metric.MetricExtension[float64],
+	poolLog, genLog, connLog log.LoggerLogExtension[any], cmdMet metric.MetricExtension[types.CmdMetricData]) error {
 
 	if err := stateCheckDone(i.ctx); err != nil {
 		return errgen.ErrG.NewError(err, "push failed")
@@ -173,7 +174,7 @@ func (i *implSharedState) PushConnPool(
 		_ = p.Close()
 		i.connPool.Delete(ident)
 	}
-	p, connErr := connpool.NewConnPool(i.ctx, ident, config, met, poolLog, genLog, connLog)
+	p, connErr := connpool.NewConnPool(i.ctx, ident, config, met, poolLog, genLog, connLog, cmdMet)
 	if connErr != nil {
 		return errgen.ErrG.NewError(connErr, "")
 	}

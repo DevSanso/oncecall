@@ -2,7 +2,8 @@ package connpool
 
 import (
 	"context"
-	"crypto/md5"
+	"fmt"
+	"hash/crc32"
 	"oncecall/connpool/internal/gen"
 	"oncecall/connpool/types"
 	"oncecall/define"
@@ -27,13 +28,16 @@ type connPool struct {
 
 	lExtension log.LoggerLogExtension[any]
 	pExtension pool.PoolExtension[types.Conn, retWrapper]
+
+	cmdMetric metric.MetricExtension[types.CmdMetricData]
 }
 
 func NewConnPool(ctx context.Context, ident string, info types.ConnConfig,
-	metric metric.MetricExtension,
+	metric metric.MetricExtension[float64],
 	poolLogExtension log.LoggerLogExtension[any],
 	genLogExtension log.LoggerLogExtension[any],
-	connLogExtension log.LoggerLogExtension[any]) (types.ConnPoolCloser, error) {
+	connLogExtension log.LoggerLogExtension[any],
+	cmdMetric metric.MetricExtension[types.CmdMetricData]) (types.ConnPoolCloser, error) {
 	var g gen.Generator
 	var gErr error
 	switch define.POOLType(info.DBType) {
@@ -62,6 +66,7 @@ func NewConnPool(ctx context.Context, ident string, info types.ConnConfig,
 		conf:          info,
 		connGenerator: g,
 		lExtension:    poolLogExtension,
+		cmdMetric:     cmdMetric,
 	}
 
 	cp.pExtension = &pool.TimeoutPoolExtension[types.Conn, retWrapper]{
@@ -81,12 +86,15 @@ func NewConnPool(ctx context.Context, ident string, info types.ConnConfig,
 	return cp, nil
 }
 
+func (c *connPool) truncateCmd(s string, max int) string {
+	if len(s) > max {
+		return s[:max]
+	}
+	return s
+}
+
 func (c *connPool) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
-	queryHash := md5.Sum(unsafe.Slice(unsafe.StringData(arg.Query), len(arg.Query)))
-	c.lExtension.Debug("Try RunExecute (ident:%s, query:%.1024s, hash:%x queryLen:%d)", c.ident, arg.Query, queryHash, len(arg.Query))
-
 	now := time.Now()
-
 	_, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
 		err := data.RunExecute(ctx, arg)
 		if err != nil {
@@ -95,19 +103,22 @@ func (c *connPool) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
 		return retWrapper{}, nil
 	})
 
-	if err == nil {
-		epel := time.Now().Sub(now).Seconds()
-		c.lExtension.Debug("RunExecute Success: (ident:%s, epel:%f, hash:%x, isTran:%v)",
-			c.ident, epel, queryHash, arg.IsTransaction)
+	epel := time.Since(now).Seconds()
+	if c.cmdMetric != nil {
+		queryHash := fmt.Sprintf("%x",
+			crc32.ChecksumIEEE(unsafe.Slice(unsafe.StringData(arg.Query), len(arg.Query))))
+
+		c.cmdMetric.Assignment(c.ident, queryHash, types.CmdMetricData{
+			LastCall: now.Unix(),
+			Cmd:      c.truncateCmd(arg.Query, 1024),
+			Epel:     epel,
+		})
 	}
 
 	return err
 }
 
 func (c *connPool) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][]any, name []string, ty []types.ConnPoolColType, err error) {
-	queryHash := md5.Sum(unsafe.Slice(unsafe.StringData(arg.Query), len(arg.Query)))
-
-	c.lExtension.Debug("Try RunQuery (ident:%s, query:%.1024s, hash:%x queryLen:%d)", c.ident, arg.Query, queryHash, len(arg.Query))
 	now := time.Now()
 	ret, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
 		rows, name, ty, err := data.RunQuery(ctx, arg)
@@ -120,22 +131,37 @@ func (c *connPool) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [][
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	epel := time.Now().Sub(now).Seconds()
-	c.lExtension.Debug("RunQuery Success: (ident:%s, epel:%f, hash:%x, isTran:%v)",
-		c.ident, epel, queryHash, arg.IsTransaction)
+	epel := time.Since(now).Seconds()
+	if c.cmdMetric != nil {
+		queryHash := fmt.Sprintf("%x",
+			crc32.ChecksumIEEE(unsafe.Slice(unsafe.StringData(arg.Query), len(arg.Query))))
+
+		c.cmdMetric.Assignment(c.ident, queryHash, types.CmdMetricData{
+			LastCall: now.Unix(),
+			Cmd:      c.truncateCmd(arg.Query, 1024),
+			Epel:     epel,
+		})
+	}
 
 	return ret.rows, ret.colName, ret.ty, nil
 }
 
 func (c *connPool) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
-	c.lExtension.Debug("Try RunFetch (ident:%s, query:%s)", c.ident, arg.Query)
 	now := time.Now()
 	_, err := c.pExtension.Use(func(data types.Conn) (retWrapper, error) {
 		return retWrapper{}, data.RunFetch(ctx, arg, callback)
 	})
-	epel := time.Now().Sub(now).Seconds()
-	c.lExtension.Debug("RunFetch Success: (ident:%s, epel:%f)",
-		c.ident, epel)
+	epel := time.Since(now).Seconds()
+	if c.cmdMetric != nil {
+		queryHash := fmt.Sprintf("%x",
+			crc32.ChecksumIEEE(unsafe.Slice(unsafe.StringData(arg.Query), len(arg.Query))))
+
+		c.cmdMetric.Assignment(c.ident, queryHash, types.CmdMetricData{
+			LastCall: now.Unix(),
+			Cmd:      c.truncateCmd(arg.Query, 1024),
+			Epel:     epel,
+		})
+	}
 
 	return err
 }

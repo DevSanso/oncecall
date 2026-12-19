@@ -16,6 +16,9 @@ import (
 )
 
 var (
+	PoolCmdMetric metric.MetricExtension[types.CmdMetricData] = &metric.TTLMetricExtension[types.CmdMetricData]{}
+)
+var (
 	initData = []vo.SyncdPlanData{
 		{Hash: 0, Name: "fetchgroup1", Type: string(plan.PlanTypeFetchGroup), Data: `p_type = "group"
 			[group]
@@ -154,18 +157,18 @@ func TestScheduler(t *testing.T) {
 		DBType:  string(define.DUCKDB),
 		Name:    ":memory:",
 		MaxConn: 3,
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
-	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension{})
+	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension[float64]{})
 	schedCtx := appctx.WithStdContext(context.Background())
 	if err := sched.DisPatch(initData); err != nil {
 		t.Fatal(err)
@@ -190,6 +193,8 @@ func TestScheduler(t *testing.T) {
 			}
 		}
 	}
+
+	t.Log(PoolCmdMetric.Print())
 }
 
 func TestExtendScheduler(t *testing.T) {
@@ -207,18 +212,18 @@ func TestExtendScheduler(t *testing.T) {
 		DBType:  string(define.DUCKDB),
 		Name:    ":memory:",
 		MaxConn: 3,
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
-	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension{})
+	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension[float64]{})
 	schedCtx := appctx.WithStdContext(context.Background())
 	if err := sched.DisPatch(initData); err != nil {
 		t.Fatal(err)
@@ -247,6 +252,8 @@ func TestExtendScheduler(t *testing.T) {
 			}
 		}
 	}
+
+	t.Log(PoolCmdMetric.Print())
 }
 
 func TestDeleteScheduler(t *testing.T) {
@@ -264,18 +271,18 @@ func TestDeleteScheduler(t *testing.T) {
 		DBType:  string(define.DUCKDB),
 		Name:    ":memory:",
 		MaxConn: 3,
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, PoolCmdMetric); err != nil {
 		t.Fatal(err.Error())
 	}
 
-	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension{})
+	sched := NewPlanScheduler(g, &log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension[float64]{})
 	schedCtx := appctx.WithStdContext(context.Background())
 	if err := sched.DisPatch(initData); err != nil {
 		t.Fatal(err)
@@ -336,5 +343,5 @@ func TestDeleteScheduler(t *testing.T) {
 			t.Fatalf("plan goroutine map not size %d != %d", len(tempMap), 0)
 		}
 	}
-
+	t.Log(PoolCmdMetric.Print())
 }

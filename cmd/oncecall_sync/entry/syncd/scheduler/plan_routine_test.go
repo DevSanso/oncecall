@@ -68,7 +68,7 @@ func TestGroupTest(t *testing.T) {
 	g := state.NewGroupSharedState(appctx.WithStdContext(context.Background()))
 
 	t.Log("new roution")
-	roution := newPlanSchedGoroutine(&log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension{}, 1, g, "test", planCfg)
+	roution := newPlanSchedGoroutine(&log.TestCaseLogLoggerExtension{T: t}, &metric.SimpleMetricExtension[float64]{}, 1, g, "test", planCfg)
 
 	t.Log("try roution run")
 	if err := roution.Run(); err == nil {
@@ -82,14 +82,14 @@ func TestGroupTest(t *testing.T) {
 		DBType:  string(define.DUCKDB),
 		Name:    ":memory:",
 		MaxConn: 3,
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 
 	if err := r.PushConnPool("read1", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}); err != nil {
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil); err != nil {
 		t.Fatal(err.Error())
 	}
 	if err := roution.Run(); err != nil {

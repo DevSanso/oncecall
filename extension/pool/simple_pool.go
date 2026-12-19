@@ -15,7 +15,7 @@ type SimplePoolExtension[T io.Closer, R any] struct {
 	Name    string
 	Gen     func(context.Context, log.LoggerDebugExtension[any]) (T, error)
 	Max     int
-	Metric  metric.MetricExtension
+	Metric  metric.MetricExtension[float64]
 	Logger  log.LoggerLogExtension[any]
 	Context context.Context
 

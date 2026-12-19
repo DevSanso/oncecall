@@ -96,7 +96,7 @@ func syncdResetConnList(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		}
 
 		createG := g.sharedGroup.Get(conn.Group)
-		err := createG.PushConnPool(conn.Ident, conn.Info, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+		err := createG.PushConnPool(conn.Ident, conn.Info, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn, metric.PoolCmdMetric)
 		if err != nil {
 			errIdent = append(errIdent, conn.Ident)
 			log.Log.Misc.Error(err.Error())
@@ -137,7 +137,7 @@ func syncdResetPlan(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 }
 
 func syncdCreateSelfConn(ctx *appctx.CustomContext, conf types.ConnConfig) (types.ConnPoolCloser, error) {
-	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, conf, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn)
+	selfConn, selfConnErr := connpool.NewConnPool(ctx, config.SyncIdent, conf, metric.PoolMetric, log.Log.Gen, log.Log.Gen, log.Log.Conn, metric.PoolCmdMetric)
 	if selfConnErr != nil {
 		return nil, errgen.ErrG.NewError(selfConnErr, "create failed self conn")
 	}

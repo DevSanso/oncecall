@@ -18,8 +18,8 @@ type sqlCacheMap struct {
 	colLenMap *generic.SyncMap[generic.Pair[string, int], int]
 }
 
-func newSQLCacheMap(ctx context.Context, metricExt metric.MetricExtension, planLogger log.LoggerLogExtension[any]) (sqlCacheMap, error) {
-	dbConn, connErr := connpool.NewConnPool(ctx, "cache", types.ConnConfig{DBType: string(define.DUCKDB), Name: ":memory:", MaxConn: 0}, metricExt, planLogger, planLogger, planLogger)
+func newSQLCacheMap(ctx context.Context, metricExt metric.MetricExtension[float64], planLogger log.LoggerLogExtension[any]) (sqlCacheMap, error) {
+	dbConn, connErr := connpool.NewConnPool(ctx, "cache", types.ConnConfig{DBType: string(define.DUCKDB), Name: ":memory:", MaxConn: 0}, metricExt, planLogger, planLogger, planLogger, nil)
 	if connErr != nil {
 		return sqlCacheMap{}, connErr
 	}

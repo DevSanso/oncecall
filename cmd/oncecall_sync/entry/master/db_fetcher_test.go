@@ -21,7 +21,7 @@ func TestDbFetchListSyncdIdent(t *testing.T) {
 	manage.ManageP, _ = connpool.NewConnPool(context.Background(), "manage", types.ConnConfig{
 		DBType: string(define.DUCKDB),
 		Name:   ":memory:",
-	}, &metric.SimpleMetricExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{})
+	}, &metric.SimpleMetricExtension[float64]{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, nil)
 
 	if err := manage.ManageP.RunExecute(context.Background(), &types.ExecArgs{
 		Query:         `CREATE TABLE conn_list (system text, "group" text, ident text)`,

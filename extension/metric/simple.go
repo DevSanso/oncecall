@@ -1,29 +1,29 @@
 package metric
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"maps"
 	"sync"
-	"math"
 )
 
-type SimpleMetricExtension struct {
-	m  map[string]map[string]float64
+type SimpleMetricExtension[T any] struct {
+	m  map[string]map[string]T
 	rw sync.RWMutex
 }
 
-func (s *SimpleMetricExtension) Get(name, key string) float64 {
+func (s *SimpleMetricExtension[T]) Get(name, key string) (T, bool) {
 	s.rw.RLock()
 	defer s.rw.RUnlock()
 
 	if s.m == nil {
-		return -math.MaxFloat64
+		var temp T
+		return temp, false
 	}
 
-	return s.m[name][key]
+	return s.m[name][key], true
 }
 
-func (s *SimpleMetricExtension) DeleteFromName(name string) {
+func (s *SimpleMetricExtension[T]) DeleteFromName(name string) {
 	s.rw.Lock()
 	defer s.rw.Unlock()
 
@@ -39,30 +39,8 @@ func (s *SimpleMetricExtension) DeleteFromName(name string) {
 	delete(s.m, name)
 }
 
-// Adds implements MetricExtension.
-func (s *SimpleMetricExtension) Adds(name string, data map[string]float64) {
-	s.rw.Lock()
-	defer s.rw.Unlock()
-
-	if s.m == nil {
-		s.m = make(map[string]map[string]float64, 10)
-	}
-
-	if _, ok := s.m[name]; !ok {
-		s.m[name] = make(map[string]float64, 5)
-	}
-
-	for dataK, dataVal := range data {
-		if val, ok := s.m[name][dataK]; !ok {
-			s.m[name][dataK] = dataVal
-		} else {
-			s.m[name][dataK] = val + dataVal
-		}
-	}
-}
-
 // Reset implements MetricExtension.
-func (s *SimpleMetricExtension) Reset() {
+func (s *SimpleMetricExtension[T]) Reset() {
 	s.rw.Lock()
 	defer s.rw.Unlock()
 
@@ -77,58 +55,38 @@ func (s *SimpleMetricExtension) Reset() {
 	s.m = nil
 }
 
-func (s *SimpleMetricExtension) Add(name, key string, value float64) {
+func (s *SimpleMetricExtension[T]) Assignments(name string, data map[string]T) {
 	s.rw.Lock()
 	defer s.rw.Unlock()
 
 	if s.m == nil {
-		s.m = make(map[string]map[string]float64, 10)
+		s.m = make(map[string]map[string]T, 10)
 	}
 
 	if _, ok := s.m[name]; !ok {
-		s.m[name] = make(map[string]float64, 5)
-		
-	}
-
-	if val, ok := s.m[name][key]; !ok {
-		s.m[name][key] = value
-	} else {
-		s.m[name][key] = val + value
-	}
-}
-
-func (s *SimpleMetricExtension) Assignments(name string, data map[string]float64) {
-	s.rw.Lock()
-	defer s.rw.Unlock()
-
-	if s.m == nil {
-		s.m = make(map[string]map[string]float64, 10)
-	}
-
-	if _, ok := s.m[name]; !ok {
-		s.m[name] = make(map[string]float64, 5)
+		s.m[name] = make(map[string]T, 5)
 	}
 
 	maps.Copy(s.m[name], data)
 }
 
-func (s *SimpleMetricExtension) Assignment(name, key string, value float64) {
+func (s *SimpleMetricExtension[T]) Assignment(name, key string, value T) {
 	s.rw.Lock()
 	defer s.rw.Unlock()
 
 	if s.m == nil {
-		s.m = make(map[string]map[string]float64, 10)
+		s.m = make(map[string]map[string]T, 10)
 	}
 
 	if _, ok := s.m[name]; !ok {
-		s.m[name] = make(map[string]float64, 5)
-		
+		s.m[name] = make(map[string]T, 5)
+
 	}
 
 	s.m[name][key] = value
 }
 
-func (s *SimpleMetricExtension) Print() string {
+func (s *SimpleMetricExtension[T]) Print() string {
 	s.rw.RLock()
 	defer s.rw.RUnlock()
 
@@ -144,4 +102,4 @@ func (s *SimpleMetricExtension) Print() string {
 	return string(metricMsg)
 }
 
-var _ MetricExtension = (*SimpleMetricExtension)(nil)
+var _ MetricExtension[int] = (*SimpleMetricExtension[int])(nil)

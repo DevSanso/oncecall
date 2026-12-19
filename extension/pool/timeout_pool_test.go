@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension, max int) PoolExtension[*io.PipeReader, int] {
+func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension[float64], max int) PoolExtension[*io.PipeReader, int] {
 	t.Helper()
 
 	gen := func(_ context.Context, v log.LoggerDebugExtension[any]) (*io.PipeReader, error) {
@@ -35,7 +35,7 @@ func newTestPool(t *testing.T, ctx context.Context, m metric.MetricExtension, ma
 }
 
 func TestPoolExtensionMax(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 21)
 	defer pool.Close()
 
@@ -61,7 +61,7 @@ func TestPoolExtensionMax(t *testing.T) {
 }
 
 func TestPoolExtensionMetric(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m,10)
 	defer pool.Close()
 
@@ -86,7 +86,7 @@ func TestPoolExtensionMetric(t *testing.T) {
 }
 
 func TestPoolExtensionIdle(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m,10)
 	defer pool.Close()
 
@@ -103,7 +103,7 @@ func TestPoolExtensionIdle(t *testing.T) {
 }
 
 func TestPoolExtensionNew(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 	wg := &sync.WaitGroup{}
@@ -141,7 +141,7 @@ func TestPoolExtensionNew(t *testing.T) {
 }
 
 func TestPoolExtensionIdleTimeoutFree(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 
@@ -168,7 +168,7 @@ func TestPoolExtensionIdleTimeoutFree(t *testing.T) {
 
 func TestPoolExtensionContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, ctx, m, 10)
 	defer pool.Close()
 
@@ -183,7 +183,7 @@ func TestPoolExtensionContext(t *testing.T) {
 }
 
 func TestPoolExtensionUseError(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 10)
 	defer pool.Close()
 
@@ -202,7 +202,7 @@ func TestPoolExtensionUseError(t *testing.T) {
 }
 
 func TestPoolExtensionClose(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 10)
 
 	if err := pool.Close(); err != nil {
@@ -212,7 +212,7 @@ func TestPoolExtensionClose(t *testing.T) {
 
 
 func TestPoolExtensionChckMaxLimit(t *testing.T) {
-	m := &metric.SimpleMetricExtension{}
+	m := &metric.SimpleMetricExtension[float64]{}
 	pool := newTestPool(t, context.Background(), m, 1)
 	defer pool.Close()
 	wg := sync.WaitGroup{}
