@@ -14,10 +14,8 @@ import (
 	"oncecall/connpool/types"
 	"oncecall/errgen"
 	"oncecall/msg"
-	"sync"
-	"time"
-
 	"oncecall/utils/generic"
+	"sync"
 )
 
 type syncdPlanData struct {
@@ -31,9 +29,8 @@ type SyncdEntryGlobal struct {
 	proc        syncd.ProcSync
 	syncOnce    sync.Once
 
-	self               types.ConnPoolCloser
-	loadManageDataTime time.Time
-	scheduler          *scheduler.PlanScheduler
+	self      types.ConnPoolCloser
+	scheduler *scheduler.PlanScheduler
 }
 
 func syncdPurgeConnAndGroup(list []vo.SyncdConnInfo, g *SyncdEntryGlobal) {
@@ -189,18 +186,19 @@ func SyncdEntry(ctx *appctx.CustomContext, g *SyncdEntryGlobal) {
 		return
 	}
 
-	now := time.Now()
+	syncdChkMasterProcAlive(ctx, g)
+	if ctx.IsErr() {
+		return
+	}
 
-	if now.Sub(g.loadManageDataTime).Seconds() > 60 {
-		syncdChkMasterProcAlive(ctx, g)
-		if ctx.IsErr() {
-			return
-		}
+	syncdResetConnList(ctx, g)
+	if ctx.IsErr() {
+		return
+	}
 
-		syncdResetConnList(ctx, g)
-		if ctx.IsErr() {
-			return
-		}
+	syncdResetPlan(ctx, g)
+	if ctx.IsErr() {
+		return
 	}
 
 }

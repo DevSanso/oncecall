@@ -35,7 +35,7 @@ func main() {
 	} else {
 		mainConsoleLogger.Info("start: syncd process")
 		go func() {
-			entry.EntryLoop(procCtx, entry.SyncdEntry, 60)
+			entry.EntryLoop(procCtx, entry.SyncdEntry, 30)
 			cancel()
 		}()
 	}
