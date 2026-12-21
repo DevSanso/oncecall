@@ -50,14 +50,16 @@ func (c *cassandraConn) makeRowBuffer(cols []gocql.ColumnInfo) (data []any, err 
 		switch col.TypeInfo.Type() {
 		case gocql.TypeVarchar, gocql.TypeText:
 			data[i] = ""
-		case gocql.TypeFloat, gocql.TypeDouble:
-			data[i] = 0.0
+		case gocql.TypeDouble:
+			data[i] = float64(0.0)
 		case gocql.TypeBlob:
 			data[i] = []byte("")
 		case gocql.TypeBigInt:
 			data[i] = int64(0)
 		case gocql.TypeInt, gocql.TypeSmallInt:
 			data[i] = int(0)
+		case gocql.TypeFloat:
+			data[i] = float32(0.0)
 		default:
 			return nil, errgen.ErrG.NewError(nil, "not support type:%v", col.TypeInfo.Type())
 		}
@@ -75,7 +77,7 @@ func (c *cassandraConn) makeCols(cols []gocql.ColumnInfo) (name []string, ty []t
 		switch cols[idx].TypeInfo.Type() {
 		case gocql.TypeVarchar, gocql.TypeText:
 			colTy[idx] = types.ConnPoolColTypeText
-		case gocql.TypeFloat, gocql.TypeDouble:
+		case gocql.TypeDouble:
 			colTy[idx] = types.ConnPoolColTypeFloat64
 		case gocql.TypeBlob:
 			colTy[idx] = types.ConnPoolColTypeBytes
@@ -83,6 +85,8 @@ func (c *cassandraConn) makeCols(cols []gocql.ColumnInfo) (name []string, ty []t
 			colTy[idx] = types.ConnPoolColTypeBigInt
 		case gocql.TypeInt, gocql.TypeSmallInt:
 			colTy[idx] = types.ConnPoolColTypeInt
+		case gocql.TypeFloat:
+			colTy[idx] = types.ConnPoolColTypeFloat32
 		default:
 			return nil, nil, errgen.ErrG.NewError(nil, "not support type:%v", cols[idx].TypeInfo.Type())
 		}
@@ -91,7 +95,7 @@ func (c *cassandraConn) makeCols(cols []gocql.ColumnInfo) (name []string, ty []t
 	return colName, colTy, nil
 }
 
-func (c *cassandraConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
+func (c *cassandraConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callback func(rows []any, name []string, ty []types.ConnPoolColType) error) error {
 	sess := c.session
 	var dummy []any = nil
 	if len(arg.Args) > 0 {
@@ -106,7 +110,7 @@ func (c *cassandraConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callb
 
 	cols := iter.Columns()
 	name, ty, colErr := c.makeCols(cols)
-	
+
 	if colErr != nil {
 		return errgen.ErrG.NewError(colErr, "col parsing error")
 	}
@@ -115,12 +119,12 @@ func (c *cassandraConn)RunFetch(ctx context.Context, arg *types.FetchArgs, callb
 		return errgen.ErrG.NewError(valueErr, "query cols get buffer failed : ")
 	}
 	var valuePtr []any = make([]any, len(cols))
-	
+
 	for idx := range value {
 		valuePtr[idx] = &value[idx]
 	}
 
-	for iter.Scan(valuePtr...){
+	for iter.Scan(valuePtr...) {
 		if callbackErr := callback(value, name, ty); callbackErr != nil {
 			return errgen.ErrG.NewError(callbackErr, "callback failed")
 		}
@@ -142,7 +146,7 @@ func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (row
 	query := sess.Query(arg.Query, dummy...)
 	iter := query.IterContext(ctx)
 	defer iter.Close()
-	
+
 	cols := iter.Columns()
 
 	name, ty, colErr := c.makeCols(cols)
@@ -155,7 +159,7 @@ func (c *cassandraConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (row
 		return nil, nil, nil, errgen.ErrG.NewError(valueErr, "query cols get buffer failed : ")
 	}
 	var valuePtr []any = make([]any, len(cols))
-	
+
 	for idx := range value {
 		valuePtr[idx] = &value[idx]
 	}

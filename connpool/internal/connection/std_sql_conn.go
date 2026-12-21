@@ -3,78 +3,19 @@ package connection
 import (
 	"context"
 	"database/sql"
+	"oncecall/connpool/internal/utils"
 	"oncecall/connpool/types"
 	"oncecall/errgen"
 	"oncecall/utils/generic"
-	"slices"
-	"strings"
 )
 
 type stdSqlConn struct {
-	conn *sql.Conn
+	conn        *sql.Conn
+	typeChecker utils.StdSqlTypeChecker
 }
 
-func NewStdSqlConn(conn *sql.Conn) types.Conn {
-	return &stdSqlConn{conn: conn}
-}
-
-func (*stdSqlConn) isTypeText(t string) bool {
-	li := []string{
-		"VARCHAR",
-		"TEXT",
-		"STRING",
-		"VARCHAR",
-		"BPCHAR",
-	}
-	uppr := strings.ToUpper(t)
-
-	for _, chkT := range li {
-		chk := strings.Contains(uppr, chkT)
-		if chk {
-			return true
-		}
-	}
-	return false
-}
-
-func (*stdSqlConn) isTypeBigInt(t string) bool {
-	li := []string{
-		"INT8",
-		"BIGINT",
-	}
-
-	return slices.Index(li, strings.ToUpper(t)) != -1
-}
-
-func (*stdSqlConn) isTypeSInt(t string) bool {
-	li := []string{
-		"INT",
-		"INT2",
-		"INT4",
-		"INTEGER",
-	}
-
-	return slices.Index(li, strings.ToUpper(t)) != -1
-}
-
-func (*stdSqlConn) isTypeDouble(t string) bool {
-	li := []string{
-		"DOUBLE",
-		"FLOAT",
-		"FLOAT4",
-		"FLOAT8",
-		"NUMERIC",
-	}
-
-	return slices.Index(li, strings.ToUpper(t)) != -1
-}
-
-func (*stdSqlConn) isTypeBytes(t string) bool {
-	li := []string{
-		"BLOB",
-	}
-
-	return slices.Index(li, strings.ToUpper(t)) != -1
+func NewStdSqlConn(conn *sql.Conn, typeChecker utils.StdSqlTypeChecker) types.Conn {
+	return &stdSqlConn{conn: conn, typeChecker: typeChecker}
 }
 
 func (s *stdSqlConn) RunExecute(ctx context.Context, arg *types.ExecArgs) error {
@@ -164,18 +105,20 @@ func (s *stdSqlConn) preloadRunQuery(ctx context.Context, arg *types.QueryArgs) 
 
 	for cIdx := range cType {
 		dType := cType[cIdx].DatabaseTypeName()
-		if s.isTypeDouble(dType) {
+		if s.typeChecker.IsTypeDouble(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeFloat64
-		} else if s.isTypeSInt(dType) {
+		} else if s.typeChecker.IsTypeSInt(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeInt
-		} else if s.isTypeBigInt(dType) {
+		} else if s.typeChecker.IsTypeBigInt(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeBigInt
-		} else if s.isTypeText(dType) {
+		} else if s.typeChecker.IsTypeText(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeText
-		} else if s.isTypeBytes(dType) {
+		} else if s.typeChecker.IsTypeBytes(dType) {
 			tyBuf[cIdx] = types.ConnPoolColTypeBytes
+		} else if s.typeChecker.IsTypeFloat(dType) {
+			tyBuf[cIdx] = types.ConnPoolColTypeFloat32
 		} else {
-			r.Close()
+			_ = r.Close()
 			return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type,type:%s", dType)
 		}
 
@@ -199,7 +142,7 @@ func (s *stdSqlConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callbac
 	rowD := make([]any, len(tyBuf))
 	for idx := range len(tyBuf) {
 		if tyBuf[idx] == types.ConnPoolColTypeFloat64 {
-			rowD[idx] = 0.0
+			rowD[idx] = float64(0.0)
 		} else if tyBuf[idx] == types.ConnPoolColTypeInt {
 			rowD[idx] = int(0)
 		} else if tyBuf[idx] == types.ConnPoolColTypeBigInt {
@@ -208,6 +151,8 @@ func (s *stdSqlConn) RunFetch(ctx context.Context, arg *types.FetchArgs, callbac
 			rowD[idx] = ""
 		} else if tyBuf[idx] == types.ConnPoolColTypeBytes {
 			rowD[idx] = sql.RawBytes{}
+		} else if tyBuf[idx] == types.ConnPoolColTypeFloat32 {
+			rowD[idx] = float32(0.0)
 		} else {
 			return errgen.ErrG.NewError(nil, "not support type,type:%s", tyBuf[idx])
 		}
@@ -252,7 +197,7 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 		for idx := range len(tyBuf) {
 
 			if tyBuf[idx] == types.ConnPoolColTypeFloat64 {
-				rowD[idx] = 0.0
+				rowD[idx] = float64(0.0)
 			} else if tyBuf[idx] == types.ConnPoolColTypeInt {
 				rowD[idx] = int(0)
 			} else if tyBuf[idx] == types.ConnPoolColTypeBigInt {
@@ -261,6 +206,8 @@ func (s *stdSqlConn) RunQuery(ctx context.Context, arg *types.QueryArgs) (rows [
 				rowD[idx] = ""
 			} else if tyBuf[idx] == types.ConnPoolColTypeBytes {
 				rowD[idx] = sql.RawBytes{}
+			} else if tyBuf[idx] == types.ConnPoolColTypeFloat32 {
+				rowD[idx] = float32(0.0)
 			} else {
 				return nil, nil, nil, errgen.ErrG.NewError(nil, "not support type,type:%s", tyBuf[idx])
 			}

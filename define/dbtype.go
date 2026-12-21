@@ -15,4 +15,5 @@ const (
 	KAFKA     POOLType = "__not_test_kafka"
 	ODBC      POOLType = "odbc"
 	DUCKDB    POOLType = "duckdb"
+	CLICKHOUSE POOLType = "clickhouse"
 )

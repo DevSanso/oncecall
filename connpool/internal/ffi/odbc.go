@@ -408,7 +408,7 @@ func (o *ODBCFfi) Query(
 
 	rows := make([][]any, 0)
 	ty := make([]types.ConnPoolColType, len(names))
-
+	firstFetch := false
 	for {
 		rc := C.SQLFetch(stmt)
 		if rc == C.SQL_NO_DATA {
@@ -426,8 +426,12 @@ func (o *ODBCFfi) Query(
 				return nil, nil, nil, err
 			}
 			row[i] = v
-			ty[i] = t
+
+			if !firstFetch {
+				ty[i] = t
+			}
 		}
+		firstFetch = true
 		rows = append(rows, row)
 	}
 
@@ -486,7 +490,7 @@ func (o *ODBCFfi) Fetch(
 	}
 
 	ty := make([]types.ConnPoolColType, len(names))
-
+	firstFetch := false
 	for {
 		rc := C.SQLFetch(stmt)
 		if rc == C.SQL_NO_DATA {
@@ -504,8 +508,13 @@ func (o *ODBCFfi) Fetch(
 				return err
 			}
 			row[i] = v
-			ty[i] = t
+
+			if !firstFetch {
+				ty[i] = t
+			}
 		}
+
+		firstFetch = true
 
 		if callbackErr := callback(row, names, ty); callbackErr != nil {
 			return errgen.ErrG.NewError(callbackErr, "ODBCFfi callback error")

@@ -6,6 +6,7 @@ import (
 	"oncecall/connpool/internal/connection"
 	"oncecall/connpool/internal/utils"
 	"oncecall/connpool/types"
+	"oncecall/define"
 	"oncecall/errgen"
 	"oncecall/extension/log"
 	"time"
@@ -51,5 +52,13 @@ func (s *stdGenerator) Gen(ctx context.Context, logger log.LoggerDebugExtension[
 		return nil, errgen.ErrG.NewError(err, "get conn err, server(%s):name(%s)", s.info.Server, s.info.Name)
 	}
 
-	return connection.NewStdSqlConn(conn), nil
+	var tChecker utils.StdSqlTypeChecker
+
+	if s.info.DBType == string(define.CLICKHOUSE) {
+		tChecker = utils.StdSqlClickHouseTypeChecker{}
+	} else {
+		tChecker = utils.StdSqlDefaultTypeChecker{}
+	}
+
+	return connection.NewStdSqlConn(conn, tChecker), nil
 }
