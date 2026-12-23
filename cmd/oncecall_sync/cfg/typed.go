@@ -145,25 +145,26 @@ type ProcessConfig struct {
 
 	Perf struct {
 		Standard *struct {
-			Address string
-		}
-	}
+			Address string `json:"address"`
+		} `json:"standard"`
+	} `toml:"perf"`
 
 	Log struct {
-		Level string
+		Level string `toml:"level"`
+		Type  string `toml:"type"`
 
 		File *struct {
-			Dir     string
-			MaxSize string
-			Rotate  int
-		}
-	}
+			Dir     string `toml:"dir"`
+			MaxSize string `toml:"max_size"`
+			Rotate  int    `toml:"rotate"`
+		} `toml:"file"`
 
-	Exec struct {
-		LoopIntervalSec int
-		UpdateTimeoutMs int
-		FetchTimeoutMs  int
-	}
+		Conn *struct {
+			ConnInfo      ConnConfig `toml:"conn_info"`
+			InsertCmd     string     `toml:"insert_cmd"`
+			PollingTimeMs int        `toml:"polling_time_ms"`
+		} `toml:"conn"`
+	} `toml:"log"`
 
 	Cmd struct {
 		Db struct {
@@ -200,38 +201,62 @@ var (
 			},
 		},
 
-		Perf: struct{ Standard *struct{ Address string } }{
-			Standard: &struct{ Address string }{
+		Perf: struct {
+			Standard *struct {
+				Address string `json:"address"`
+			} `json:"standard"`
+		}{
+			Standard: &struct {
+				Address string `json:"address"`
+			}{
 				Address: "localhost:8001",
 			},
 		},
 		Log: struct {
-			Level string
-			File  *struct {
-				Dir     string
-				MaxSize string
-				Rotate  int
-			}
+			Level string `toml:"level"`
+			Type  string `toml:"type"`
+
+			File *struct {
+				Dir     string `toml:"dir"`
+				MaxSize string `toml:"max_size"`
+				Rotate  int    `toml:"rotate"`
+			} `toml:"file"`
+
+			Conn *struct {
+				ConnInfo      ConnConfig `toml:"conn_info"`
+				InsertCmd     string     `toml:"insert_cmd"`
+				PollingTimeMs int        `toml:"polling_time_ms"`
+			} `toml:"conn"`
 		}{
 			Level: "debug",
+			Type:  "file",
+
 			File: &struct {
-				Dir     string
-				MaxSize string
-				Rotate  int
+				Dir     string `toml:"dir"`
+				MaxSize string `toml:"max_size"`
+				Rotate  int    `toml:"rotate"`
 			}{
 				Dir:     "../log",
 				MaxSize: "100M",
 				Rotate:  3,
 			},
-		},
-		Exec: struct {
-			LoopIntervalSec int
-			UpdateTimeoutMs int
-			FetchTimeoutMs  int
-		}{
-			LoopIntervalSec: 5,
-			UpdateTimeoutMs: 1000,
-			FetchTimeoutMs:  1000,
+			Conn: &struct {
+				ConnInfo      ConnConfig `toml:"conn_info"`
+				InsertCmd     string     `toml:"insert_cmd"`
+				PollingTimeMs int        `toml:"polling_time_ms"`
+			}{
+				ConnInfo: ConnConfig{
+					Name:     "log",
+					Id:       "cassandra",
+					Password: "cassandra",
+					Server:   "localhost:9042",
+					DBType:   "cassandra",
+					MaxConn:  5,
+				},
+				InsertCmd: `INSERT INTO log_data (log_time, system_name, group_name, 
+                      ident_name, log_level, message, fn_name, file, line) values(?,?,?,?,?,?,?,?,?) USING TTL 864000 `,
+				PollingTimeMs: 100,
+			},
 		},
 
 		Cmd: struct {

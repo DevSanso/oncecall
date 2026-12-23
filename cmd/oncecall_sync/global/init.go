@@ -47,33 +47,8 @@ func GlobalClose() {
 	}
 }
 
-func init() {
-	flag.Parse()
-	runtime.GOMAXPROCS(*cpu)
-
-	if *syncSystem == "" {
-		panic("Init :syncSystem Is empty")
-	}
-
-	configData, configErr := os.ReadFile(*cfgFile)
-	if configErr != nil {
-		panic("Init :" + configErr.Error())
-	}
-
-	var reader parser.ParserExtension[cfg.ProcessConfig] = parser.TomlParserExtension[cfg.ProcessConfig]{}
-	if readerErr := reader.Parse(configData, &config.Config); readerErr != nil {
-		panic("Init :" + readerErr.Error())
-	}
-
-	if config.Config.Perf.Standard != nil {
-		go func() {
-			if err := http.ListenAndServe(config.Config.Perf.Standard.Address, nil); err != nil {
-				panic("Init : " + err.Error())
-			}
-		}()
-	}
-
-	if config.Config.Log.File != nil {
+func initLogger() {
+	if config.Config.Log.Type == "file" && config.Config.Log.File != nil {
 		size, sizeParsingErr := utils.ParseMemorySize(config.Config.Log.File.MaxSize)
 		if sizeParsingErr != nil {
 			panic("Init : " + sizeParsingErr.Error())
@@ -163,6 +138,39 @@ func init() {
 			MaxSize: size,
 			BackUp:  rotate,
 		}
+	} else if config.Config.Log.Type == "conn" && config.Config.Log.Conn != nil {
+		connLogger := &log.ConnLoggerExtension{
+			ConnFn: func() (types.ConnPoolCloser, error) {
+				logConn, logConnErr := connpool.NewConnPool(context.Background(),
+					"__oncecall_sync_internal_logger",
+					config.Config.Log.Conn.ConnInfo,
+					metric.PoolMetric, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, &log.NoLogLoggerExtension{}, metric.PoolCmdMetric)
+
+				if logConnErr != nil {
+					return nil, errgen.ErrG.NewError(logConnErr, "conn pool init failed")
+				}
+				return logConn, nil
+			},
+			System:      config.SyncSystem,
+			Group:       config.SyncGroup,
+			Ident:       config.SyncIdent,
+			InsertCmd:   config.Config.Log.Conn.InsertCmd,
+			PollingTime: time.Duration(config.Config.Log.Conn.PollingTimeMs) * time.Millisecond,
+		}
+
+		log2.Log.Plan = connLogger
+
+		log2.Log.Conn = connLogger
+
+		log2.Log.Entry = connLogger
+
+		log2.Log.Gen = connLogger
+
+		log2.Log.Process = connLogger
+
+		log2.Log.Misc = connLogger
+
+		log2.Log.Metrics = connLogger
 	} else {
 		log2.Log.Plan = &log.ZapSugaredConsoleLoggerExtension{}
 
@@ -179,6 +187,14 @@ func init() {
 		log2.Log.Metrics = &log.ZapSugaredConsoleLoggerExtension{}
 	}
 
+	_closer = append(_closer, log2.Log.Conn)
+	_closer = append(_closer, log2.Log.Plan)
+	_closer = append(_closer, log2.Log.Gen)
+	_closer = append(_closer, log2.Log.Entry)
+	_closer = append(_closer, log2.Log.Process)
+	_closer = append(_closer, log2.Log.Misc)
+	_closer = append(_closer, log2.Log.Metrics)
+
 	log2.Log.Entry.Info("init log success")
 	log2.Log.Conn.Info("init log success")
 	log2.Log.Plan.Info("init log success")
@@ -187,13 +203,33 @@ func init() {
 	log2.Log.Misc.Info("init log success")
 	log2.Log.Metrics.Info("init log success")
 
-	_closer = append(_closer, log2.Log.Conn)
-	_closer = append(_closer, log2.Log.Plan)
-	_closer = append(_closer, log2.Log.Gen)
-	_closer = append(_closer, log2.Log.Entry)
-	_closer = append(_closer, log2.Log.Process)
-	_closer = append(_closer, log2.Log.Misc)
-	_closer = append(_closer, log2.Log.Metrics)
+}
+
+func init() {
+	flag.Parse()
+	runtime.GOMAXPROCS(*cpu)
+
+	if *syncSystem == "" {
+		panic("Init :syncSystem Is empty")
+	}
+
+	configData, configErr := os.ReadFile(*cfgFile)
+	if configErr != nil {
+		panic("Init :" + configErr.Error())
+	}
+
+	var reader parser.ParserExtension[cfg.ProcessConfig] = parser.TomlParserExtension[cfg.ProcessConfig]{}
+	if readerErr := reader.Parse(configData, &config.Config); readerErr != nil {
+		panic("Init :" + readerErr.Error())
+	}
+
+	if config.Config.Perf.Standard != nil {
+		go func() {
+			if err := http.ListenAndServe(config.Config.Perf.Standard.Address, nil); err != nil {
+				panic("Init : " + err.Error())
+			}
+		}()
+	}
 
 	var managePErr error
 	manage.ManageP, managePErr = connpool.NewConnPool(
@@ -210,9 +246,9 @@ func init() {
 	log2.Log.Entry.Info("init success pool")
 
 	_closer = append(_closer, manage.ManageP)
-	timeCtx, cancalFn := context.WithTimeout(context.Background(), time.Second*10)
+	timeCtx, canalFn := context.WithTimeout(context.Background(), time.Second*10)
 
-	defer cancalFn()
+	defer canalFn()
 	if managePErr = manage.ManageP.RunExecute(timeCtx, &types.ExecArgs{
 		Query:         config.Config.ManageDB.Ping,
 		Args:          nil,

@@ -23,7 +23,7 @@ func (c *cassandraConn) RunExecute(ctx context.Context, arg *types.ExecArgs) err
 	} = nil
 
 	if arg.IsTransaction {
-		batch := sess.Batch(gocql.LoggedBatch)
+		batch := sess.Batch(gocql.UnloggedBatch)
 		for idx := range arg.Args {
 			batch.Query(arg.Query, arg.Args[idx]...)
 		}
